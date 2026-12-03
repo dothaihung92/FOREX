@@ -27,7 +27,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from gold_bot.ai_trader.advisors import DEFAULT_MODEL, ClaudeAdvisor, RuleAdvisor  # noqa: E402
+from gold_bot.ai_trader.advisors import DEFAULT_MODEL, ClaudeAdvisor, GatedAdvisor, RuleAdvisor  # noqa: E402
 from gold_bot.ai_trader.broker import MT5Broker, SimBroker  # noqa: E402
 from gold_bot.ai_trader.engine import Engine, EngineConfig, replay, summarize  # noqa: E402
 from gold_bot.ai_trader.guard import GuardConfig, RiskGuard  # noqa: E402
@@ -47,10 +47,15 @@ def build_guard(a) -> RiskGuard:
 def build_advisor(a, journal=None):
     if a.advisor == "rules":
         return RuleAdvisor()
+    if a.advisor not in ("claude", "gated"):
+        sys.exit("unknown advisor")
     if not os.environ.get("ANTHROPIC_API_KEY"):
         sys.exit("ANTHROPIC_API_KEY is not set. Export it, or use --advisor rules.")
-    return ClaudeAdvisor(model=a.model, effort=a.effort,
-                         lessons=journal.lessons_text if journal else None)
+    claude = ClaudeAdvisor(model=a.model, effort=a.effort,
+                           lessons=journal.lessons_text if journal else None)
+    if a.advisor == "gated":
+        return GatedAdvisor(RuleAdvisor(), claude, cooldown_bars=a.cooldown_bars)
+    return claude
 
 
 def report(engine, advisor, broker, start_balance):
@@ -66,6 +71,9 @@ def report(engine, advisor, broker, start_balance):
         print("  guard refused     :")
         for why, n in st.rejected.most_common(8):
             print(f"      {n:>5}  {why}")
+    if isinstance(advisor, GatedAdvisor):
+        print(f"\n  gated: rules screened {advisor.screened} times, Claude called only {advisor.escalated} times")
+        advisor = advisor.claude
     if isinstance(advisor, ClaudeAdvisor):
         cost = advisor.input_tokens / 1e6 * PRICE_IN + advisor.output_tokens / 1e6 * PRICE_OUT
         print(f"\n  API calls {advisor.calls} (failed {advisor.failures}) | tokens in {advisor.input_tokens:,} "
@@ -92,11 +100,12 @@ def cmd_replay(a):
     (log / "replay_decisions.jsonl").write_text("")
 
     stop = None
-    if isinstance(advisor, ClaudeAdvisor):
+    claude = advisor.claude if isinstance(advisor, GatedAdvisor) else advisor
+    if isinstance(claude, ClaudeAdvisor):
         cap = a.max_consults
         est = cap * (1500 * PRICE_IN + 600 * PRICE_OUT) / 1e6
         print(f"Claude advisor: hard cap {cap} calls, roughly ${est:.2f} at ~1.5k tokens in / ~600 out per call.")
-        stop = lambda: advisor.calls + advisor.failures >= cap       # noqa: E731
+        stop = lambda: claude.calls + claude.failures >= cap       # noqa: E731
     last = replay(df, engine, lo, min(hi, len(df)), should_stop=stop)
     if stop and stop():
         print(f"stopped early at {df.index[last]:%Y-%m-%d %H:%M} - call cap reached")
@@ -166,8 +175,9 @@ def cmd_live(a, live: bool):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("mode", choices=["replay", "paper", "live"])
-    p.add_argument("--advisor", choices=["claude", "rules"], default="rules")
+    p.add_argument("--advisor", choices=["claude", "rules", "gated"], default="rules")
     p.add_argument("--model", default=DEFAULT_MODEL)
+    p.add_argument("--cooldown-bars", type=int, default=12, help="gated: số nến M5 nghỉ sau mỗi lần hỏi Claude")
     p.add_argument("--effort", default="medium", choices=["low", "medium", "high", "xhigh", "max"])
     p.add_argument("--data", default="data/XAUUSD_M5_real.csv")
     p.add_argument("--start"); p.add_argument("--end")

@@ -96,8 +96,10 @@ class ClaudeAdvisor:
                 betas=["server-side-fallback-2026-07-01"], fallbacks="default", **kwargs)
         return self.client.messages.create(**kwargs)
 
-    def decide(self, ctx: Context) -> Decision:
+    def decide(self, ctx: Context, hint: str = "") -> Decision:
         prompt = ctx.to_prompt()
+        if hint:
+            prompt += "\n\n" + hint
         if self.lessons is not None:
             try:
                 prompt += "\n" + (self.lessons() or "")
@@ -173,6 +175,48 @@ class RuleAdvisor:
         if not self.trail or p["r"] < 1.0 or p["sl_at_be"]:
             return Decision(reasoning="rule: leave to SL/TP")
         return Decision("ADJUST", 1.0, stop_loss=p["entry"], reasoning="rule: breakeven at +1R")
+
+
+# ----------------------------------------------------------------------- gated
+class GatedAdvisor:
+    """Rules lọc trước (miễn phí), Claude chỉ được gọi khi rules thấy có setup.
+
+    Chiến lược này chỉ có vài tín hiệu mỗi tháng; hỏi Claude mỗi 15 phút để chờ chúng
+    tốn nhiều hơn lãi kiếm được. Ở đây:
+      - Đang không có lệnh: rules HOLD -> HOLD luôn, KHÔNG gọi API.
+      - Rules đề xuất vào lệnh -> Claude xem lại toàn bộ chart và quyết định (xác nhận,
+        chỉnh SL/TP hay phủ quyết bằng HOLD). Sau mỗi lần hỏi có thời gian nghỉ
+        `cooldown_bars` nến M5 (mặc định 12 = 1 giờ) để cùng một setup không bị hỏi lặp.
+      - Đang có lệnh: rules quản lý (miễn phí) trừ khi manage_with_claude=True.
+    Claude vẫn không thể vượt RiskGuard.
+    """
+
+    def __init__(self, rules, claude, cooldown_bars: int = 12, manage_with_claude: bool = False):
+        self.rules, self.claude = rules, claude
+        self.cooldown_bars = cooldown_bars
+        self.manage_with_claude = manage_with_claude
+        self._last_ask = None
+        self.screened = 0          # số lần rules xem xét
+        self.escalated = 0         # số lần thật sự gọi Claude
+
+    def decide(self, ctx: Context) -> Decision:
+        self.screened += 1
+        if ctx.position:
+            return self.claude.decide(ctx) if self.manage_with_claude else self.rules.decide(ctx)
+        d = self.rules.decide(ctx)
+        if d.action not in ("OPEN_BUY", "OPEN_SELL"):
+            return d
+        if self._last_ask is not None and 0 <= ctx.bar_index - self._last_ask < self.cooldown_bars:
+            return Decision(reasoning="gated: vừa hỏi Claude gần đây, đang nghỉ")
+        self._last_ask = ctx.bar_index
+        self.escalated += 1
+        side = "BUY" if d.action == "OPEN_BUY" else "SELL"
+        hint = (f"A rule-based screen flagged a possible {side} setup (trend-aligned pullback). Decide for "
+                f"yourself: confirm it with your own structural stop/target, or answer HOLD if the chart "
+                f"does not support it.")
+        out = self.claude.decide(ctx, hint=hint)
+        out.meta["gated_from"] = d.action
+        return out
 
 
 # ------------------------------------------------------------------------ tests

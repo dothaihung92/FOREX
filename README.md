@@ -2512,3 +2512,9 @@ Nhật ký `logs/ai_trader/{paper,live}_journal.jsonl` bền qua các lần kh�
 Claude, các lệnh thua gần nhất và nhóm setup có >= 8 mẫu và kết quả âm/dương được đưa vào prompt.
 Bài học chỉ là tham khảo, không bao giờ nới giới hạn của RiskGuard. Đây là "học trong ngữ cảnh",
 không phải huấn luyện lại model; mẫu nhỏ thì bài học rất nhiễu.
+
+**Giảm chi phí API: `--advisor gated`.** Chiến lược chỉ có vài tín hiệu/tháng nên không nên hỏi Claude
+mỗi 15 phút. Chế độ `gated` để bản rules (miễn phí) lọc trước; chỉ khi rules thấy setup mới gọi Claude
+(xác nhận / chỉnh SL-TP / phủ quyết), có thời gian nghỉ `--cooldown-bars` (mặc định 12 nến M5) để không
+hỏi lặp cùng một setup. Quản lý lệnh đang mở do rules làm. RiskGuard vẫn là cửa duy nhất tới broker.
+`python scripts/run_ai_trader.py paper --advisor gated --base-equity 500`

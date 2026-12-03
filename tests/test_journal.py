@@ -65,3 +65,30 @@ def test_engine_feeds_journal_and_lessons_reach_claude_prompt(tmp_path):
     adv = ClaudeAdvisor(client=NS(messages=Msgs()), use_fallbacks=False, lessons=j.lessons_text)
     adv.decide(NS(to_prompt=lambda: "SNAPSHOT"))
     assert sent["prompt"].startswith("SNAPSHOT") and "LESSONS FROM" in sent["prompt"]
+
+
+def test_gated_advisor_only_calls_claude_when_rules_see_a_setup():
+    from gold_bot.ai_trader.advisors import GatedAdvisor, RuleAdvisor, ScriptedAdvisor
+
+    class FakeClaude:
+        calls = 0
+        def decide(self, c, hint=""):
+            FakeClaude.calls += 1
+            assert "rule-based screen" in hint
+            return Decision("OPEN_BUY", 0.9, 1990, 2010)
+
+    def mk(bar, pos=None):
+        m = {"trend": "up", "dist_ema50_atr": 0.2, "macd_hist": 2, "macd_hist_prev": 1, "rsi": 50}
+        return NS(tf={"M5": m, "M15": m, "H1": m}, atr=2.0, price=2000.0, position=pos, bar_index=bar)
+
+    g = GatedAdvisor(RuleAdvisor(), FakeClaude(), cooldown_bars=12)
+    flat = NS(tf={"M5": {"trend": "mixed"}, "M15": {"trend": "up"}, "H1": {"trend": "up"}},
+              atr=2.0, price=2000.0, position=None, bar_index=1)
+    flat.tf["M5"].update(dist_ema50_atr=0, macd_hist=0, macd_hist_prev=0, rsi=50)
+    assert g.decide(flat).action == "HOLD" and FakeClaude.calls == 0      # không setup -> không tốn API
+    assert g.decide(mk(100)).action == "OPEN_BUY" and FakeClaude.calls == 1
+    assert g.decide(mk(103)).action == "HOLD" and FakeClaude.calls == 1   # đang nghỉ -> không hỏi lại
+    assert g.decide(mk(120)).action == "OPEN_BUY" and FakeClaude.calls == 2
+    # đang có lệnh: rules quản lý, không gọi API
+    g.decide(mk(130, pos={"r": 0.2, "sl_at_be": False}))
+    assert FakeClaude.calls == 2 and g.escalated == 2
