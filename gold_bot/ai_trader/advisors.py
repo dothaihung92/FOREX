@@ -62,7 +62,8 @@ class Advisor(Protocol):
 # ---------------------------------------------------------------------- Claude
 class ClaudeAdvisor:
     def __init__(self, client=None, model: str = DEFAULT_MODEL, effort: str = "medium",
-                 max_tokens: int = 16000, use_fallbacks: bool = True):
+                 max_tokens: int = 16000, use_fallbacks: bool = True, lessons=None):
+        self.lessons = lessons          # callable -> str: bài học rút ra từ các lệnh đã đóng
         if client is None:
             import anthropic
             client = anthropic.Anthropic()
@@ -97,6 +98,11 @@ class ClaudeAdvisor:
 
     def decide(self, ctx: Context) -> Decision:
         prompt = ctx.to_prompt()
+        if self.lessons is not None:
+            try:
+                prompt += "\n" + (self.lessons() or "")
+            except Exception:                              # noqa: BLE001 - bài học hỏng không được chặn vòng lặp
+                pass
         try:
             try:
                 resp = self._request(prompt, self.use_fallbacks)

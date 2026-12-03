@@ -31,6 +31,7 @@ from gold_bot.ai_trader.advisors import DEFAULT_MODEL, ClaudeAdvisor, RuleAdviso
 from gold_bot.ai_trader.broker import MT5Broker, SimBroker  # noqa: E402
 from gold_bot.ai_trader.engine import Engine, EngineConfig, replay, summarize  # noqa: E402
 from gold_bot.ai_trader.guard import GuardConfig, RiskGuard  # noqa: E402
+from gold_bot.ai_trader.journal import TradeJournal  # noqa: E402
 
 # Approximate Claude Opus 5.5 list prices, USD per million tokens.
 PRICE_IN, PRICE_OUT = 4.0, 20.0
@@ -43,12 +44,13 @@ def build_guard(a) -> RiskGuard:
         kill_switch_path=a.kill_switch))
 
 
-def build_advisor(a):
+def build_advisor(a, journal=None):
     if a.advisor == "rules":
         return RuleAdvisor()
     if not os.environ.get("ANTHROPIC_API_KEY"):
         sys.exit("ANTHROPIC_API_KEY is not set. Export it, or use --advisor rules.")
-    return ClaudeAdvisor(model=a.model, effort=a.effort)
+    return ClaudeAdvisor(model=a.model, effort=a.effort,
+                         lessons=journal.lessons_text if journal else None)
 
 
 def report(engine, advisor, broker, start_balance):
@@ -81,11 +83,12 @@ def cmd_replay(a):
     print(f"replaying {df.index[lo]:%Y-%m-%d} -> {df.index[min(hi, len(df)) - 1]:%Y-%m-%d} "
           f"({hi - lo:,} M5 bars) | advisor={a.advisor}")
 
-    advisor = build_advisor(a)
+    journal = TradeJournal()                              # replay: học trong bộ nhớ, không ghi đè nhật ký thật
+    advisor = build_advisor(a, journal)
     broker = SimBroker(a.base_equity, spread=a.spread, slippage=a.slippage)
     log = Path(a.log_dir); log.mkdir(parents=True, exist_ok=True)
     engine = Engine(advisor, broker, build_guard(a),
-                    EngineConfig(log_path=str(log / "replay_decisions.jsonl")))
+                    EngineConfig(log_path=str(log / "replay_decisions.jsonl")), journal=journal)
     (log / "replay_decisions.jsonl").write_text("")
 
     stop = None
@@ -127,11 +130,14 @@ def cmd_live(a, live: bool):
     else:
         broker = SimBroker(a.base_equity, spread=a.spread, slippage=a.slippage)
 
-    advisor = build_advisor(a)
     log = Path(a.log_dir); log.mkdir(parents=True, exist_ok=True)
+    mode = "live" if live else "paper"
+    journal = TradeJournal(str(log / f"{mode}_journal.jsonl"))   # bền qua các lần khởi động lại
+    print(f"journal: {len(journal.trades)} lệnh đã học trước đó")
+    advisor = build_advisor(a, journal)
     engine = Engine(advisor, broker, build_guard(a),
-                    EngineConfig(log_path=str(log / ("live" if live else "paper") + "_decisions.jsonl"),
-                                 state_path=str(log / ("live" if live else "paper") + "_state.json")))
+                    EngineConfig(log_path=str(log / f"{mode}_decisions.jsonl"),
+                                 state_path=str(log / f"{mode}_state.json")), journal=journal)
     print(f"running ({'LIVE' if live else 'paper'}), advisor={a.advisor}. Ctrl+C to stop.\n")
 
     last_bar = None

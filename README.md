@@ -2495,3 +2495,20 @@ python scripts/run_live.py --config config/config_500.yaml --live   # gửi lệ
 Bot chỉ vào lệnh khi tín hiệu của chiến lược M5 **và** điểm trung bình TradingView (5m/15m/1h)
 cùng chiều. Nếu không lấy được dữ liệu TradingView thì bỏ lệnh. `tradingview-ta` là
 thư viện không chính thức, có thể ngừng hoạt động bất cứ lúc nào.
+
+## AI trader tự phân tích, vào lệnh và rút kinh nghiệm từ lệnh thua
+
+```bash
+export ANTHROPIC_API_KEY=...  MT5_LOGIN=... MT5_PASSWORD=... MT5_SERVER=...
+python scripts/run_ai_trader.py paper --advisor claude --base-equity 500 --risk-pct 1   # ảo, dữ liệu thật
+python scripts/run_ai_trader.py live  --advisor claude --base-equity 500 --risk-pct 1   # lệnh thật (demo trước)
+```
+Claude đọc chart M5/M15/H1/H4 -> đề xuất lệnh -> `RiskGuard` duyệt (SL bắt buộc, lot tính từ SL,
+giới hạn lỗ ngày, kill switch = tạo file `STOP_TRADING`) -> MT5 vào lệnh.
+
+**Học từ lệnh thua** (`gold_bot/ai_trader/journal.py`): lúc vào lệnh lưu snapshot; lúc đóng lệnh ghi
+PnL/R và gắn nhãn nguyên nhân (ngược xu hướng H1/H4, đuổi giá, stop chặt, bị quét stop nhanh...).
+Nhật ký `logs/ai_trader/{paper,live}_journal.jsonl` bền qua các lần khởi động lại; mỗi lần hỏi
+Claude, các lệnh thua gần nhất và nhóm setup có >= 8 mẫu và kết quả âm/dương được đưa vào prompt.
+Bài học chỉ là tham khảo, không bao giờ nới giới hạn của RiskGuard. Đây là "học trong ngữ cảnh",
+không phải huấn luyện lại model; mẫu nhỏ thì bài học rất nhiễu.

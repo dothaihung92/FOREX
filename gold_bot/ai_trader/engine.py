@@ -39,7 +39,8 @@ class Stats:
 
 
 class Engine:
-    def __init__(self, advisor, broker, guard: RiskGuard, cfg: EngineConfig | None = None):
+    def __init__(self, advisor, broker, guard: RiskGuard, cfg: EngineConfig | None = None, journal=None):
+        self.journal = journal
         self.advisor = advisor
         self.broker = broker
         self.guard = guard
@@ -97,6 +98,8 @@ class Engine:
 
         for tr in self.broker.drain_closed():
             g.on_trade_closed(tr.pnl, bar)
+            if self.journal is not None:
+                self.journal.record_close(tr.pnl, tr.risk_usd, tr.reason, max(tr.closed_bar - tr.opened_bar, 0) if tr.opened_bar else None)
         g.on_bar(t, bar, equity)
         self._save_state()
 
@@ -149,6 +152,8 @@ class Engine:
                 self.broker.open(side, rv.lots, rv.stop_loss, rv.take_profit, mid, bar, t, rv.risk_usd)
                 self._open_risk = rv.risk_usd
                 g.on_trade_opened()
+                if self.journal is not None:
+                    self.journal.record_entry(ctx, d, side, rv.lots, rv.stop_loss, rv.take_profit, rv.risk_usd)
                 executed = rv.action
             elif rv.action == "ADJUST":
                 self.broker.modify(rv.stop_loss, rv.take_profit)
