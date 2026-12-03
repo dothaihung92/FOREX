@@ -26,9 +26,12 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", default="config/config.yaml")
     parser.add_argument("--poll-seconds", type=int, default=15)
+    parser.add_argument("--live", action="store_true", help="gửi lệnh thật (mặc định theo dry_run trong config)")
     args = parser.parse_args()
 
     cfg = load_config(args.config)
+    if args.live:
+        cfg.dry_run = False
     logging.basicConfig(
         level=getattr(logging, cfg.logging.get("level", "INFO")),
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",

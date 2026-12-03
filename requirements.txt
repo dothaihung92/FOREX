@@ -7,3 +7,4 @@ pytest>=7.4.0
 matplotlib>=3.7.0
 # optional: only for the AI trader's Claude advisor (scripts/run_ai_trader.py)
 anthropic>=1.0
+tradingview-ta>=3.3.0

@@ -7,6 +7,8 @@ from typing import Any
 
 import yaml
 
+from gold_bot.tradingview import TradingViewConfig
+
 
 @dataclass
 class SessionWindow:
@@ -100,6 +102,8 @@ class BotConfig:
     risk: RiskConfig
     backtest: BacktestConfig
     logging: dict[str, Any]
+    tradingview: Any = None
+    dry_run: bool = False
     raw: dict[str, Any] = field(default_factory=dict)
 
 
@@ -123,5 +127,7 @@ def load_config(path: str = "config/config.yaml") -> BotConfig:
         risk=RiskConfig(**raw["risk"]),
         backtest=BacktestConfig(**raw["backtest"]),
         logging=raw["logging"],
+        tradingview=TradingViewConfig(**raw.get("tradingview", {})),
+        dry_run=bool(raw.get("dry_run", False)),
         raw=raw,
     )

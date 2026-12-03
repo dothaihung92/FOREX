@@ -2482,3 +2482,16 @@ All strategy/risk/session parameters live in `config/config.yaml` — no code
 changes needed to experiment with EMA periods, RSI levels, ATR multipliers,
 risk per trade, or session windows. Re-run the backtest after every change
 on real historical data before touching a live/demo account.
+
+## Chạy với vốn $500 + xác nhận chart TradingView
+
+```bash
+pip install -r requirements.txt
+python scripts/tv_check.py --watch 60            # xem phân tích TradingView XAUUSD (không giao dịch)
+python scripts/run_live.py --config config/config_500.yaml          # DRY-RUN: chỉ ghi log
+python scripts/run_live.py --config config/config_500.yaml --live   # gửi lệnh thật (MT5, Windows)
+```
+`config/config_500.yaml`: rủi ro 1% ($5)/lệnh trên vốn cố định $500, `dry_run: true` mặc định.
+Bot chỉ vào lệnh khi tín hiệu của chiến lược M5 **và** điểm trung bình TradingView (5m/15m/1h)
+cùng chiều. Nếu không lấy được dữ liệu TradingView thì bỏ lệnh. `tradingview-ta` là
+thư viện không chính thức, có thể ngừng hoạt động bất cứ lúc nào.

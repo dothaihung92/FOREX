@@ -14,6 +14,7 @@ from gold_bot.config import BotConfig
 from gold_bot.mt5_connector import MT5Connector
 from gold_bot.risk_manager import RiskManager
 from gold_bot.strategy import generate_signals
+from gold_bot.tradingview import TradingViewFilter
 
 logger = logging.getLogger("gold_bot.live")
 
@@ -33,6 +34,7 @@ class LiveTrader:
         )
         self.risk_mgr: RiskManager | None = None
         self._last_bar_time = None
+        self.tv = TradingViewFilter(cfg.tradingview)
 
     def start(self) -> None:
         self.conn.connect()
@@ -85,6 +87,17 @@ class LiveTrader:
         take_profit = self.risk_mgr.take_profit(entry_price, atr_value, signal, self.cfg.strategy.atr_tp_mult)
         lots = self.risk_mgr.position_size_lots(entry_price, stop_loss)
         if lots <= 0:
+            return
+
+        ok, why = self.tv.confirms(signal)
+        logger.info("TradingView check: %s -> %s", why, "OK" if ok else "SKIP")
+        if not ok:
+            return
+
+        if self.cfg.dry_run:
+            logger.info("[DRY-RUN] would open %s %.2f lots SL=%.2f TP=%.2f",
+                        "LONG" if signal == 1 else "SHORT", lots, stop_loss, take_profit)
+            self.risk_mgr.register_trade_opened(today)
             return
 
         result = self.conn.send_market_order(self.cfg.symbol, signal, lots, stop_loss, take_profit)
