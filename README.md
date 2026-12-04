@@ -2137,6 +2137,27 @@ The strategy earns most on trades that work immediately; with the basket's risk 
 makes the first leg smaller, so those trades earn less, while the extra legs mostly add to
 trades that were going to lose. **Not built into the EA.**
 
+### The bot in the user's two Facebook clips: two-sided STOP grid (`gold_bot/stop_grid.py`)
+
+Read from extracted video frames. Clip 1 (M5): buy-stop orders above price and sell-stop
+orders below, $1.22 apart, lots by tier 0.01 x6 / 0.04 x6 / 0.14 x6 per side. Clip 2 (M1):
+the same at $0.30 spacing, 0.01 each. No stop-loss visible in either; clip 2 ends with the
+basket at -$2.20 floating. Basket closes at a total-P&L target (not shown; several tested).
+`scripts/experiments/stop_grid_clip_test.py`, $100,000 account, full costs:
+
+| Setup | Result over 5 years |
+|---|---|
+| Clip 1, no stop, target $5 / $10 / $20 / $50 | **locks up**: last basket closed 2020-09 to 2022-08, then 36 positions frozen at -$3,864 for the rest of the data |
+| Clip 1, basket stop -$500 / -$2,000 | -$4,472 to -$9,699, losing in 2020-22 in every case |
+| Clip 2, no stop, target $1-$5 | locks in the first hour at -$40 and never trades again (M5 bars are coarser than the clip's M1; the lock is the same mechanism) |
+
+The lock: a whipsaw fills the buy ladder on the way up and the sell ladder on the way down.
+With equal lots on both sides the net exposure is zero, so the basket's P&L can never change
+again and no target can be reached - the account carries a fixed loss, ties up margin, and pays
+swap every night (swap is not in the model, so real results would be worse). A basket stop
+breaks the lock but turns the grid into a steady loser: it pays the spread on every fill and
+gold at M5 whipsaws more often than it runs. `tests/test_stop_grid.py` pins both behaviours.
+
 ### Verdict
 
 Do not run this on a live account. The defects above are fixable, but the
