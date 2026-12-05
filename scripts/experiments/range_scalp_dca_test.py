@@ -118,6 +118,8 @@ def compute_state(m5):
     st = np.zeros(n, dtype=int)
     Rb = np.full(n, np.nan); Rt = np.full(n, np.nan); Sb = np.full(n, np.nan); St = np.full(n, np.nan)
     rng = np.zeros(n, dtype=bool)
+    Rc = np.zeros(n); Sc = np.zeros(n); ahk = np.full(n, np.nan)
+    U1 = np.zeros(n, bool); D1 = np.zeros(n, bool); U4 = np.zeros(n, bool); D4 = np.zeros(n, bool)
     levels, seen, ptr, zones = [], set(), 0, []
     upK = dnK = -10 ** 9
     upLvl = dnLvl = 0.0
@@ -170,13 +172,19 @@ def compute_state(m5):
         elif nearUp: s = 1
         elif nearDn: s = -1
         st[k] = s
+        ahk[k] = ah1[i1[k]]
+        U1[k], D1[k], U4[k], D4[k] = up1, dn1, up4, dn4
+        if R is not None: Rc[k] = R[2]
+        if S is not None: Sc[k] = S[2]
         if R is not None: Rb[k], Rt[k] = R[0], R[1]
         if S is not None: Sb[k], St[k] = S[0], S[1]
         if R is not None and S is not None:
             W = R[0] - S[1]
             ah = ah1[i1[k]]
             rng[k] = (W_MIN * ah <= W <= W_MAX * ah and rmax[k] <= R[1] and rmin[k] >= S[0] and ad[k] < ADX_MAX)
-    return dict(m15=m15, st=st, Rb=Rb, Rt=Rt, Sb=Sb, St=St, rng=rng, a15=a15, c15=c15, hi=hi15, lo=lo15, end15=end15)
+    return dict(m15=m15, st=st, Rb=Rb, Rt=Rt, Sb=Sb, St=St, rng=rng, a15=a15, c15=c15, hi=hi15, lo=lo15, end15=end15,
+                a5=a5, a20=a20, rs=rs, ad=ad, sl_lo=sl_lo, sl_hi=sl_hi, rmax=rmax, rmin=rmin, Rc=Rc, Sc=Sc, ahk=ahk,
+                U1=U1, D1=D1, U4=U4, D4=D4, op=m15.open.to_numpy())
 
 
 def indicator_accuracy(S):
