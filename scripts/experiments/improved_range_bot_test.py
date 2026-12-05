@@ -214,7 +214,8 @@ def simulate2(P, i0, i1):
         lot = min(lot, np.floor(MAX_TOTAL_LOTS / (1 + len(plan)) * 100) / 100)
         if lot < 0.01:
             continue
-        bk = dict(d=d, legs=[(p0, lot)], plan=plan, next=0, lot=lot, sl=sl, tpd=tp_atr * atrc, tp=p0 + d * tp_atr * atrc, i0=i)
+        tpd = P['tp_usd'] if P.get('tp_usd') else tp_atr * atrc      # absolute $/oz target overrides the ATR multiple
+        bk = dict(d=d, legs=[(p0, lot)], plan=plan, next=0, lot=lot, sl=sl, tpd=tpd, tp=p0 + d * tpd, i0=i)
     if bk:
         close_basket(i1 - 1, C[i1 - 1], 'end')
     B = pd.DataFrame(res, columns=['t', 'pnl', 'why', 'legs', 'lots'])
