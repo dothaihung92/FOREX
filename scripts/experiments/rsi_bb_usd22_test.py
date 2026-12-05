@@ -5,7 +5,8 @@ zero costs, 2020-22 vs 2023-25. With a $2 stop, a 0.35 $/oz round-trip cost is 0
 import sys; sys.path.insert(0, '/home/user/FOREX')
 import numpy as np, pandas as pd
 from gold_bot.indicators import bollinger_bands, rsi as rsi_f
-SL_USD, TP_USD = 2.0, 2.0
+import os
+SL_USD, TP_USD = float(os.environ.get("SL_USD", 2.0)), float(os.environ.get("TP_USD", 2.0))
 df = pd.read_csv('/home/user/FOREX/data/XAUUSD_M5_real.csv'); df['time'] = pd.to_datetime(df['time'], utc=True)
 d = df.set_index('time').sort_index()[['open', 'high', 'low', 'close']]
 c, h, l = (d[x].to_numpy() for x in ('close', 'high', 'low'))
@@ -38,7 +39,7 @@ def line(s):
 
 
 for label, cs in (("REAL COSTS (0.175 $/oz each side)", 0.175), ("ZERO COSTS (diagnostic)", 0.0)):
-    print(f"\n=== {label}  | TP $2 / SL $2 ===")
+    print(f"\n=== {label}  | TP ${TP_USD:g} / SL ${SL_USD:g} ===")
     for name, (b, s) in SIG.items():
         R = run(b, s, cs)
         print(f"  {name} 2020-22: {line(R[R.index < '2023-01-01'])}\n  {' '*21} 2023-25: {line(R[R.index >= '2023-01-01'])}")
