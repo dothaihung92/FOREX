@@ -1,0 +1,278 @@
+//@version=5
+// Gold S/R Zones + Breakout Watch
+// - Tu ve cac vung khang cu / ho tro (hop) tu pivot khung 1h va 4h, gop cac dinh/day gan nhau thanh vung.
+// - Cham diem 0-7 muc do "chuan bi pha" cho ca chieu LEN va XUONG, hien bang trang thai goc phai.
+// - Co alert: GAN PHA, SAP PHA, DA PHA (dong nen), PHA GIA.
+// Dat tren chart OANDA:XAUUSD khung 15m (hoac 5m/30m; khung chart phai <= 1h).
+// Day la cong cu ho tro quyet dinh, KHONG phai loi khuyen dau tu va khong dam bao co lai.
+indicator("Gold S/R Zones + Breakout Watch", shorttitle="GoldSR", overlay=true, max_boxes_count=100, max_labels_count=100)
+
+// ============================== Inputs ==============================
+gZ = "Vung S/R"
+htf1      = input.timeframe("60",  "Khung pivot 1", group=gZ)
+htf2      = input.timeframe("240", "Khung pivot 2", group=gZ)
+pivLen    = input.int(5, "Pivot trai/phai (so nen)", minval=2, group=gZ)
+zoneW     = input.float(0.5, "Do rong gop vung (x ATR 1h)", minval=0.1, step=0.1, group=gZ)
+minTouch  = input.int(2, "So lan cham toi thieu", minval=1, group=gZ)
+maxSide   = input.int(3, "So vung ve moi phia", minval=1, maxval=6, group=gZ)
+drawBars  = input.int(300, "Vung keo dai ve ben trai (nen)", minval=20, group=gZ)
+maxLevels = input.int(150, "So pivot toi da nho", minval=20, group=gZ)
+
+gB = "Canh bao pha"
+proxATR   = input.float(0.6, "Gan vung khi cach <= x ATR chart", minval=0.1, step=0.1, group=gB)
+brkBuf    = input.float(0.15, "Dem xac nhan pha (x ATR chart)", minval=0.0, step=0.05, group=gB)
+nearScore = input.int(4, "Diem 'GAN PHA' >=", minval=1, maxval=7, group=gB)
+readyScore= input.int(6, "Diem 'SAP PHA' >=", minval=1, maxval=7, group=gB)
+showTable = input.bool(true, "Hien bang trang thai", group=gB)
+
+// ============================== Pivot nguon ==============================
+f_piv() => [ta.pivothigh(high, pivLen, pivLen), ta.pivotlow(low, pivLen, pivLen), ta.atr(14)]
+[ph1, pl1, atr1] = request.security(syminfo.tickerid, htf1, f_piv())
+[ph2, pl2, atr2] = request.security(syminfo.tickerid, htf2, f_piv())
+
+// Xu huong 1h va 4h (EMA50 > EMA100)
+[c1h, e50_1h, e100_1h] = request.security(syminfo.tickerid, "60",  [close, ta.ema(close, 50), ta.ema(close, 100)])
+[c4h, e50_4h, e100_4h] = request.security(syminfo.tickerid, "240", [close, ta.ema(close, 50), ta.ema(close, 100)])
+up1h = c1h > e50_1h and e50_1h > e100_1h
+dn1h = c1h < e50_1h and e50_1h < e100_1h
+up4h = c4h > e50_4h and e50_4h > e100_4h
+dn4h = c4h < e50_4h and e50_4h < e100_4h
+
+// ============================== Gom pivot thanh vung ==============================
+var float[] lv   = array.new_float()
+var float[] zTop = array.new_float()
+var float[] zBot = array.new_float()
+var int[]   zCnt = array.new_int()
+var float atrRef = na
+
+if not na(atr1)
+    atrRef := atr1
+
+f_addZone(float lo, float hi, int n, float tol) =>
+    if n >= minTouch
+        mid  = (lo + hi) / 2
+        half = math.max((hi - lo) / 2, tol * 0.25)
+        array.push(zTop, mid + half)
+        array.push(zBot, mid - half)
+        array.push(zCnt, n)
+
+f_rebuild(float tol) =>
+    array.clear(zTop)
+    array.clear(zBot)
+    array.clear(zCnt)
+    if array.size(lv) > 0
+        s = array.copy(lv)
+        array.sort(s)
+        float gLo = array.get(s, 0)
+        float gHi = gLo
+        int gN = 1
+        for i = 1 to array.size(s) - 1
+            p = array.get(s, i)
+            if p - gLo <= tol
+                gHi := p
+                gN += 1
+            else
+                f_addZone(gLo, gHi, gN, tol)
+                gLo := p
+                gHi := p
+                gN := 1
+        f_addZone(gLo, gHi, gN, tol)
+
+f_addLevel(float v) =>
+    array.push(lv, v)
+    if array.size(lv) > maxLevels
+        array.shift(lv)
+
+newPh1 = not na(ph1) and ph1 != nz(ph1[1], -1.0)
+newPl1 = not na(pl1) and pl1 != nz(pl1[1], -1.0)
+newPh2 = not na(ph2) and ph2 != nz(ph2[1], -1.0)
+newPl2 = not na(pl2) and pl2 != nz(pl2[1], -1.0)
+
+changed = false
+if newPh1
+    f_addLevel(ph1)
+    changed := true
+if newPl1
+    f_addLevel(pl1)
+    changed := true
+if newPh2
+    f_addLevel(ph2)
+    changed := true
+if newPl2
+    f_addLevel(pl2)
+    changed := true
+if changed and not na(atrRef)
+    f_rebuild(zoneW * atrRef)
+
+// Vung gan nhat: khang cu = vung co dinh > gia (chon dinh thap nhat), ho tro = vung co day < gia (chon day cao nhat)
+f_near(float px, bool above) =>
+    float t = na
+    float b = na
+    int c = 0
+    float best = 1e10
+    for i = 0 to array.size(zTop) - 1
+        zt = array.get(zTop, i)
+        zb = array.get(zBot, i)
+        if above and zt > px
+            d = zt - px
+            if d < best
+                best := d
+                t := zt
+                b := zb
+                c := array.get(zCnt, i)
+        if not above and zb < px
+            d2 = px - zb
+            if d2 < best
+                best := d2
+                t := zt
+                b := zb
+                c := array.get(zCnt, i)
+    [t, b, c]
+
+[rTop, rBot, rCnt] = f_near(close, true)
+[sTop, sBot, sCnt] = f_near(close, false)
+
+// ============================== Cham diem chuan bi pha ==============================
+atrC   = ta.atr(14)
+squeeze = ta.atr(5) < 0.75 * ta.atr(20)
+slopeLow  = ta.linreg(low, 8, 0)  - ta.linreg(low, 8, 1)
+slopeHigh = ta.linreg(high, 8, 0) - ta.linreg(high, 8, 1)
+volOk  = volume > 0 and ta.sma(volume, 3) > ta.sma(volume, 20)
+rsiV   = ta.rsi(close, 14)
+
+distR = na(rTop) ? na : math.max(rBot - close, 0.0)
+distS = na(sBot) ? na : math.max(close - sTop, 0.0)
+
+upProx = not na(distR) and distR <= proxATR * atrC
+dnProx = not na(distS) and distS <= proxATR * atrC
+
+scoreUp = (upProx ? 1 : 0) + (squeeze ? 1 : 0) + (slopeLow > 0 ? 1 : 0) + (volOk ? 1 : 0) + (up1h ? 1 : 0) + (up4h ? 1 : 0) + ((rsiV >= 55 and rsiV <= 70) ? 1 : 0)
+scoreDn = (dnProx ? 1 : 0) + (squeeze ? 1 : 0) + (slopeHigh < 0 ? 1 : 0) + (volOk ? 1 : 0) + (dn1h ? 1 : 0) + (dn4h ? 1 : 0) + ((rsiV >= 30 and rsiV <= 45) ? 1 : 0)
+
+nearUp  = upProx and scoreUp >= nearScore and scoreUp < readyScore
+readyUp = upProx and scoreUp >= readyScore
+nearDn  = dnProx and scoreDn >= nearScore and scoreDn < readyScore
+readyDn = dnProx and scoreDn >= readyScore
+
+// ============================== Su kien pha / pha gia ==============================
+brkUp = not na(rTop[1]) and close > rTop[1] + brkBuf * atrC and close[1] <= rTop[1]
+brkDn = not na(sBot[1]) and close < sBot[1] - brkBuf * atrC and close[1] >= sBot[1]
+
+var float upLvl = na
+var int   upBar = na
+var float dnLvl = na
+var int   dnBar = na
+
+if brkUp
+    upLvl := rTop[1]
+    upBar := bar_index
+if brkDn
+    dnLvl := sBot[1]
+    dnBar := bar_index
+
+fakeUp = not na(upBar) and bar_index > upBar and bar_index - upBar <= 3 and close < upLvl
+fakeDn = not na(dnBar) and bar_index > dnBar and bar_index - dnBar <= 3 and close > dnLvl
+
+if fakeUp or (not na(upBar) and bar_index - upBar > 3)
+    upBar := na
+if fakeDn or (not na(dnBar) and bar_index - dnBar > 3)
+    dnBar := na
+
+plotshape(brkUp,  "Da pha len",  shape.triangleup,   location.belowbar, color.new(color.lime, 0), size=size.small, text="PHA")
+plotshape(brkDn,  "Da pha xuong", shape.triangledown, location.abovebar, color.new(color.red, 0),  size=size.small, text="PHA")
+plotshape(fakeUp or fakeDn, "Pha gia", shape.xcross, location.abovebar, color.new(color.orange, 0), size=size.small, text="GIA")
+
+// ============================== Ve vung ==============================
+var box[]   bxs = array.new_box()
+var label[] lbs = array.new_label()
+
+if barstate.islast
+    for b in bxs
+        box.delete(b)
+    for l in lbs
+        label.delete(l)
+    array.clear(bxs)
+    array.clear(lbs)
+
+    n = array.size(zTop)
+    if n > 0
+        ds = array.new_float()
+        for i = 0 to n - 1
+            zt = array.get(zTop, i)
+            zb = array.get(zBot, i)
+            d = zb > close ? zb - close : zt < close ? close - zt : 0.0
+            array.push(ds, d)
+        idx = array.sort_indices(ds)
+        int nR = 0
+        int nS = 0
+        for k = 0 to n - 1
+            i = array.get(idx, k)
+            zt = array.get(zTop, i)
+            zb = array.get(zBot, i)
+            cnt = array.get(zCnt, i)
+            mid = (zt + zb) / 2
+            bool inside = close >= zb and close <= zt
+            bool isRes = mid > close
+            bool draw = false
+            if inside
+                draw := true
+            else if isRes and nR < maxSide
+                nR += 1
+                draw := true
+            else if not isRes and nS < maxSide
+                nS += 1
+                draw := true
+            if draw
+                col = inside ? color.orange : isRes ? color.red : color.green
+                tag = inside ? "TRONG VUNG " : isRes ? "KC " : "HT "
+                array.push(bxs, box.new(math.max(bar_index - drawBars, 0), zt, bar_index + 25, zb, border_color=color.new(col, 30), bgcolor=color.new(col, 85)))
+                array.push(lbs, label.new(bar_index + 25, mid, tag + str.tostring(zb, "#.0") + "-" + str.tostring(zt, "#.0") + " x" + str.tostring(cnt), style=label.style_label_left, color=color.new(col, 100), textcolor=col, size=size.small))
+
+// ============================== Bang trang thai ==============================
+var table tbl = table.new(position.top_right, 2, 6, border_width=1)
+
+statusTxt = "CHUA"
+statusCol = color.gray
+if not na(upBar)
+    statusTxt := "DA PHA LEN - cho retest"
+    statusCol := color.lime
+else if not na(dnBar)
+    statusTxt := "DA PHA XUONG - cho retest"
+    statusCol := color.red
+else if readyUp
+    statusTxt := "SAP PHA LEN"
+    statusCol := color.lime
+else if readyDn
+    statusTxt := "SAP PHA XUONG"
+    statusCol := color.red
+else if nearUp
+    statusTxt := "GAN PHA LEN"
+    statusCol := color.yellow
+else if nearDn
+    statusTxt := "GAN PHA XUONG"
+    statusCol := color.yellow
+
+if showTable and barstate.islast
+    table.cell(tbl, 0, 0, "Trang thai", text_color=color.white, bgcolor=color.new(color.black, 20))
+    table.cell(tbl, 1, 0, statusTxt, text_color=color.black, bgcolor=statusCol)
+    table.cell(tbl, 0, 1, "Khang cu gan nhat", text_color=color.white, bgcolor=color.new(color.black, 20))
+    table.cell(tbl, 1, 1, na(rTop) ? "-" : str.tostring(rBot, "#.0") + "-" + str.tostring(rTop, "#.0") + " (cach " + str.tostring(distR, "#.0") + ")", text_color=color.white, bgcolor=color.new(color.red, 60))
+    table.cell(tbl, 0, 2, "Ho tro gan nhat", text_color=color.white, bgcolor=color.new(color.black, 20))
+    table.cell(tbl, 1, 2, na(sBot) ? "-" : str.tostring(sBot, "#.0") + "-" + str.tostring(sTop, "#.0") + " (cach " + str.tostring(distS, "#.0") + ")", text_color=color.white, bgcolor=color.new(color.green, 60))
+    table.cell(tbl, 0, 3, "Diem len / xuong", text_color=color.white, bgcolor=color.new(color.black, 20))
+    table.cell(tbl, 1, 3, str.tostring(scoreUp) + "/7  |  " + str.tostring(scoreDn) + "/7", text_color=color.white, bgcolor=color.new(color.black, 20))
+    table.cell(tbl, 0, 4, "Volume", text_color=color.white, bgcolor=color.new(color.black, 20))
+    table.cell(tbl, 1, 4, volume > 0 ? (volOk ? "tang" : "binh thuong") : "khong co du lieu", text_color=color.white, bgcolor=color.new(color.black, 20))
+    table.cell(tbl, 0, 5, "RSI chart", text_color=color.white, bgcolor=color.new(color.black, 20))
+    table.cell(tbl, 1, 5, str.tostring(rsiV, "#.0"), text_color=color.white, bgcolor=color.new(color.black, 20))
+
+// ============================== Alerts ==============================
+// Khi tao alert chon "Once Per Bar Close" de tranh bao sai do bong nen.
+alertcondition(nearUp,  "Gan pha len",   "XAUUSD GAN PHA LEN - gia {{close}} (khung {{interval}})")
+alertcondition(readyUp, "SAP pha len",   "XAUUSD SAP PHA LEN - gia {{close}} (khung {{interval}})")
+alertcondition(brkUp,   "Da pha len",    "XAUUSD DA PHA LEN (dong nen) - gia {{close}}, cho retest xac nhan")
+alertcondition(fakeUp,  "Pha gia len",   "XAUUSD PHA GIA LEN - gia quay lai duoi vung, gia {{close}}")
+alertcondition(nearDn,  "Gan pha xuong", "XAUUSD GAN PHA XUONG - gia {{close}} (khung {{interval}})")
+alertcondition(readyDn, "SAP pha xuong", "XAUUSD SAP PHA XUONG - gia {{close}} (khung {{interval}})")
+alertcondition(brkDn,   "Da pha xuong",  "XAUUSD DA PHA XUONG (dong nen) - gia {{close}}, cho retest xac nhan")
+alertcondition(fakeDn,  "Pha gia xuong", "XAUUSD PHA GIA XUONG - gia quay lai tren vung, gia {{close}}")

@@ -2518,3 +2518,12 @@ mỗi 15 phút. Chế độ `gated` để bản rules (miễn phí) lọc trư�
 (xác nhận / chỉnh SL-TP / phủ quyết), có thời gian nghỉ `--cooldown-bars` (mặc định 12 nến M5) để không
 hỏi lặp cùng một setup. Quản lý lệnh đang mở do rules làm. RiskGuard vẫn là cửa duy nhất tới broker.
 `python scripts/run_ai_trader.py paper --advisor gated --base-equity 500`
+
+## Indicator TradingView: tự vẽ vùng kháng cự/hỗ trợ + cảnh báo sắp phá đỉnh
+
+File `pine/gold_sr_breakout.pine` (Pine Script v5). Cách dùng: TradingView -> mở chart OANDA:XAUUSD khung 15m
+(khung chart phải <= 1h) -> Pine Editor -> dán nội dung file -> "Add to chart". Indicator tự vẽ các vùng S/R
+(gộp pivot 1h và 4h), bảng trạng thái (CHƯA / GẦN PHÁ / SẮP PHÁ / ĐÃ PHÁ / PHÁ GIẢ, điểm 0-7 cho cả hai chiều)
+và 8 alert. Tạo alert: chuột phải chart -> Add alert -> Condition chọn "Gold S/R Zones..." -> chọn loại cảnh báo,
+Trigger "Once Per Bar Close". CHƯA được biên dịch/kiểm thử trên TradingView thật; nếu có lỗi cú pháp, copy
+thông báo lỗi để sửa. Volume trên CFD là tick volume; chấm điểm chỉ là quy tắc kinh nghiệm, chưa backtest.
