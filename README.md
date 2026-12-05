@@ -2536,3 +2536,13 @@ Cách dùng: MetaEditor -> File -> Open Data Folder -> MQL5/Indicators -> chép 
 indicator vào chart XAUUSD M15. Push điện thoại: bật `InpPush` và nhập MetaQuotes ID trong Tools > Options >
 Notifications. CHƯA được biên dịch/kiểm thử trên MT5 thật; nếu MetaEditor báo lỗi, gửi lại nội dung lỗi để sửa.
 Chỉ đánh giá khi nến mới mở (dùng nến đã đóng), không vẽ lại lịch sử; chưa backtest.
+
+## EA RSI 20/80 + Bollinger(20,2) với R:R 5:1 - `mql5/GoldBot_RSI_BB_RR5.mq5`
+
+EA đảo chiều: BUY khi giá quay lại trong băng Bollinger dưới sau khi RSI <= 20, SELL ngược lại với RSI >= 80
+(chế độ `MODE_TOUCH` = chạm/ra ngoài băng). SL = 2 x ATR, TP = 5 x SL (1 lệnh thắng gỡ 5 lệnh thua), một vị
+thế, không DCA/martingale, rủi ro tính trên vốn cố định `InpBaseEquity`, bỏ lệnh nếu lot tối thiểu vượt
+`InpHardRiskPct`. Backtest (`scripts/experiments/rsi_bb_rr5_test.py`, 5 năm, chi phí thật, đơn vị R): với 5:1
+hòa vốn cần 16,7% thắng nhưng thực tế chỉ 14-18% nên **hầu hết 48 cấu hình có PF < 1**. Duy nhất M15 / CROSS /
+SL 2 ATR dương ở cả hai giai đoạn (PF 1,15 trên 2020-22 và 1,10 trên 2023-25; 141 và 190 lệnh; ~+0,1R/lệnh,
+~65 lệnh/năm, tương đương ~+6-7%/năm ở rủi ro 1%). Chọn từ 48 ô nên có thể là nhiễu. Chưa biên dịch trên MT5.
