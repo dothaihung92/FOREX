@@ -2158,6 +2158,28 @@ swap every night (swap is not in the model, so real results would be worse). A b
 breaks the lock but turns the grid into a steady loser: it pays the spread on every fill and
 gold at M5 whipsaws more often than it runs. `tests/test_stop_grid.py` pins both behaviours.
 
+### First-H4-candle false-breakout scalping (VT Markets clip) - `gold_bot/h4_range_fakeout.py`
+
+Rules read from the clip's subtitles: range = high/low of the first H4 candle of the New York day
+(00:00-04:00 NY), drawn only once it closes; on M5 a candle whose body closes entirely outside the
+range, then the next candle closes back inside; trade against the breakout at that close, stop at
+the breakout's extreme, target 2x the stop. Several trades a day allowed.
+`scripts/experiments/h4_fakeout_test.py`, full costs:
+
+| Variant | Trades/yr | Win | Mean R | PF | 2020-22 | 2023-25 |
+|---|---|---|---|---|---|---|
+| **as in the clip** | 279 | 32.7% | -0.082 | 0.89 | -0.158R | -0.022R |
+| re-entry within 3 candles | 279 | 32.8% | -0.082 | 0.89 | -0.162R | -0.018R |
+| stop >= 1 ATR | 265 | 32.6% | -0.080 | 0.89 | -0.134R | -0.036R |
+| stop >= $3 | 204 | 34.3% | -0.010 | 0.98 | -0.079R | +0.045R |
+| 1:1 target | 406 | 47.1% | -0.126 | 0.78 | -0.164R | -0.092R |
+| 1:3 target | 216 | 23.6% | -0.117 | 0.86 | -0.173R | -0.069R |
+| as in the clip, ZERO costs | 275 | 33.8% | +0.012 | - | -0.065R | +0.075R |
+
+At 1:2 the break-even win rate is 33.3%; the strategy wins 33.8% before costs - no edge - and the
+round-trip spread and slippage (about 7% of the median $5 stop) turn that into a steady loss. At
+2% risk per trade the losses exceed the whole account in 2020-22 alone. Not built into an EA.
+
 ### Verdict
 
 Do not run this on a live account. The defects above are fixable, but the
