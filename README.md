@@ -2527,3 +2527,12 @@ File `pine/gold_sr_breakout.pine` (Pine Script v5). Cách dùng: TradingView -> 
 và 8 alert. Tạo alert: chuột phải chart -> Add alert -> Condition chọn "Gold S/R Zones..." -> chọn loại cảnh báo,
 Trigger "Once Per Bar Close". CHƯA được biên dịch/kiểm thử trên TradingView thật; nếu có lỗi cú pháp, copy
 thông báo lỗi để sửa. Volume trên CFD là tick volume; chấm điểm chỉ là quy tắc kinh nghiệm, chưa backtest.
+
+## Indicator MT5: `mql5/GoldSR_Breakout.mq5`
+
+Bản MQL5 của indicator TradingView ở trên: vẽ vùng KC/HT (pivot H1+H4), bảng trạng thái, chấm điểm 0-7 cho
+chiều lên/xuống, mũi tên khi phá / phá giả, và cảnh báo Alert popup / push điện thoại / âm thanh / email.
+Cách dùng: MetaEditor -> File -> Open Data Folder -> MQL5/Indicators -> chép file vào -> F7 biên dịch -> kéo
+indicator vào chart XAUUSD M15. Push điện thoại: bật `InpPush` và nhập MetaQuotes ID trong Tools > Options >
+Notifications. CHƯA được biên dịch/kiểm thử trên MT5 thật; nếu MetaEditor báo lỗi, gửi lại nội dung lỗi để sửa.
+Chỉ đánh giá khi nến mới mở (dùng nến đã đóng), không vẽ lại lịch sử; chưa backtest.

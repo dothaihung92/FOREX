@@ -79,9 +79,11 @@ f_rebuild(float tol) =>
         f_addZone(gLo, gHi, gN, tol)
 
 f_addLevel(float v) =>
-    array.push(lv, v)
-    if array.size(lv) > maxLevels
-        array.shift(lv)
+    // bo qua neu cung gia da co (pivot 1h va 4h thuong trung dinh/day) de khong dem 2 lan so lan cham
+    if not array.includes(lv, v)
+        array.push(lv, v)
+        if array.size(lv) > maxLevels
+            array.shift(lv)
 
 newPh1 = not na(ph1) and ph1 != nz(ph1[1], -1.0)
 newPl1 = not na(pl1) and pl1 != nz(pl1[1], -1.0)
