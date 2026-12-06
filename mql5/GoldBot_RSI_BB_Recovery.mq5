@@ -4,7 +4,8 @@
 //| RSI >=80 & %B >=0.8 -> SELL (chi bar dau tien cua vung).         |
 //| TP = SL = $5 (khoang gia). Lot dau 0.01. Thua -> lot lenh sau    |
 //| duoc tinh de 1 lenh thang go HET lo tich luy + 1 lenh 0.01.      |
-//| Thang -> ve 0.01. KHONG tran lot (InpMaxLots=0), chi bi chan     |
+//| Tu ve BB + RSI (moc 20/80) + mui ten BUY/SELL + bang trang thai |
+//| len bieu do (InpShowChart). Thang -> ve 0.01. KHONG tran lot (InpMaxLots=0), chi bi chan     |
 //| boi ky quy / volume toi da cua broker.                           |
 //| CANH BAO: tin hieu khong co loi the (thang ~49%, hoa von ~51.7%).|
 //| Lot gap ~2.1 lan moi lenh thua: 10 thua ~9.6 lot, 12 thua ~41 lot,|
@@ -34,6 +35,12 @@ input double InpMaxLots     = 0.0;      // 0 = KHONG gioi han (chi theo ky quy +
 input double InpMarginUsePct= 90.0;     // chi mo neu ky quy can <= % free margin
 input int    InpResetAfter  = 0;        // 0 = khong reset; N = bo gap lo sau N lenh thua lien tiep
 
+input group "=== Hien thi tren bieu do ==="
+input bool   InpShowChart   = true;     // ve BB + RSI (cua so con, moc 20/80) + mui ten tin hieu + bang trang thai
+input int    InpHistBars    = 1000;     // so nen lich su ve mui ten tin hieu
+input color  InpBuyColor    = clrLime;
+input color  InpSellColor   = clrRed;
+
 input group "=== An toan ==="
 input bool   InpEnabled     = true;
 input double InpKillDDPct   = 0.0;      // 0 = tat. >0: dung bot neu equity giam >= % so voi dinh (equity peak)
@@ -45,6 +52,8 @@ CTrade   trade;
 int      hRSI = INVALID_HANDLE, hBB = INVALID_HANDLE;
 datetime g_lastBar = 0;
 string   gvCum, gvStreak, gvPeak;
+const string PFX = "RSIBB_";
+string   g_bbName = "", g_rsiName = "";
 
 double   g_cum = 0.0;      // lo tich luy tu lan thang cuoi (so duong, USD)
 int      g_streak = 0;
@@ -66,10 +75,12 @@ int OnInit()
    g_streak = GlobalVariableCheck(gvStreak) ? (int)GlobalVariableGet(gvStreak) : 0;
    g_peak   = GlobalVariableCheck(gvPeak)   ? GlobalVariableGet(gvPeak)   : AccountInfoDouble(ACCOUNT_EQUITY);
    PrintFormat("Recovery EA: cum=%.2f streak=%d peak=%.2f", g_cum, g_streak, g_peak);
+   if(InpShowChart) SetupChart();
    return INIT_SUCCEEDED;
   }
 void OnDeinit(const int reason)
   {
+   if(InpShowChart) CleanupChart();
    if(hRSI != INVALID_HANDLE) IndicatorRelease(hRSI);
    if(hBB  != INVALID_HANDLE) IndicatorRelease(hBB);
   }
@@ -147,12 +158,106 @@ double CalcLots(const bool isBuy)
    return NormalizeDouble(lots, 2);
   }
 //+------------------------------------------------------------------+
+// Tin hieu tai nen dong 'shift' (1 = nen vua dong): chi nen DAU cua vung
+bool SignalAt(const int shift, bool &buy, bool &sell, double &rsiOut, double &pbOut)
+  {
+   double rsi[], up[], lo[];
+   ArraySetAsSeries(rsi, true); ArraySetAsSeries(up, true); ArraySetAsSeries(lo, true);
+   if(CopyBuffer(hRSI, 0, shift, 2, rsi) != 2 || CopyBuffer(hBB, 1, shift, 2, up) != 2 || CopyBuffer(hBB, 2, shift, 2, lo) != 2) return false;
+   double c1 = iClose(_Symbol, _Period, shift), c2 = iClose(_Symbol, _Period, shift + 1);
+   double w1 = up[0] - lo[0], w2 = up[1] - lo[1];
+   if(w1 <= 0 || w2 <= 0) return false;
+   double pb1 = (c1 - lo[0]) / w1, pb2 = (c2 - lo[1]) / w2;
+   bool buyNow  = rsi[0] <= InpRsiLow  && pb1 <= InpPbLow,  buyPrev = rsi[1] <= InpRsiLow  && pb2 <= InpPbLow;
+   bool selNow  = rsi[0] >= InpRsiHigh && pb1 >= InpPbHigh, selPrev = rsi[1] >= InpRsiHigh && pb2 >= InpPbHigh;
+   buy = buyNow && !buyPrev; sell = selNow && !selPrev;
+   rsiOut = rsi[0]; pbOut = pb1;
+   return true;
+  }
+
+//+------------------------------------------------------------------+
+// ---- Hien thi tren bieu do ----
+void DrawSignalArrow(const int shift, const bool isBuy)
+  {
+   datetime t = iTime(_Symbol, _Period, shift);
+   string nm = PFX + (isBuy ? "B_" : "S_") + (string)(long)t;
+   if(ObjectFind(0, nm) >= 0) return;
+   double px = isBuy ? iLow(_Symbol, _Period, shift) - 0.6 : iHigh(_Symbol, _Period, shift) + 0.6;
+   ObjectCreate(0, nm, isBuy ? OBJ_ARROW_UP : OBJ_ARROW_DOWN, 0, t, px);
+   ObjectSetInteger(0, nm, OBJPROP_COLOR, isBuy ? InpBuyColor : InpSellColor);
+   ObjectSetInteger(0, nm, OBJPROP_WIDTH, 3);
+   ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
+   ObjectSetString(0, nm, OBJPROP_TOOLTIP, isBuy ? "Tin hieu BUY (RSI<=20 & %B<=0.2)" : "Tin hieu SELL (RSI>=80 & %B>=0.8)");
+  }
+
+void SetupChart()
+  {
+   // Bollinger tren cua so gia, RSI o cua so con
+   ChartIndicatorAdd(0, 0, hBB);
+   ChartIndicatorAdd(0, 1, hRSI);
+   int total = ChartIndicatorsTotal(0, 0);
+   if(total > 0) g_bbName = ChartIndicatorName(0, 0, total - 1);
+   int sw = ChartWindowFind(0, "RSI(" + (string)InpRsiPeriod + ")");
+   if(sw < 0) sw = 1;
+   if(ChartIndicatorsTotal(0, sw) > 0) g_rsiName = ChartIndicatorName(0, sw, ChartIndicatorsTotal(0, sw) - 1);
+   // moc 20 / 80 trong cua so RSI
+   double lv[2] = {InpRsiLow, InpRsiHigh};
+   for(int k = 0; k < 2; k++)
+     {
+      string nm = PFX + "LV" + (string)k;
+      ObjectCreate(0, nm, OBJ_HLINE, sw, 0, lv[k]);
+      ObjectSetInteger(0, nm, OBJPROP_COLOR, k == 0 ? InpBuyColor : InpSellColor);
+      ObjectSetInteger(0, nm, OBJPROP_STYLE, STYLE_DASH);
+      ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
+     }
+   // mui ten lich su
+   int bars = MathMin(InpHistBars, Bars(_Symbol, _Period) - InpBbPeriod - InpRsiPeriod - 5);
+   for(int sh = bars; sh >= 1; sh--)
+     {
+      bool b, s; double r, p;
+      if(!SignalAt(sh, b, s, r, p)) continue;
+      if(b) DrawSignalArrow(sh, true);
+      if(s) DrawSignalArrow(sh, false);
+     }
+   ChartRedraw();
+  }
+
+void CleanupChart()
+  {
+   ObjectsDeleteAll(0, PFX);
+   Comment("");
+   // go bo cac chi bao EA da them (BB tren cua so gia, RSI o cua so con)
+   if(g_bbName != "") ChartIndicatorDelete(0, 0, g_bbName);
+   if(g_rsiName != "")
+     {
+      int sw = ChartWindowFind(0, g_rsiName);
+      if(sw > 0) ChartIndicatorDelete(0, sw, g_rsiName);
+     }
+  }
+
+void UpdatePanel()
+  {
+   double rsi[], up[], lo[];
+   ArraySetAsSeries(rsi, true); ArraySetAsSeries(up, true); ArraySetAsSeries(lo, true);
+   if(CopyBuffer(hRSI, 0, 0, 1, rsi) != 1 || CopyBuffer(hBB, 1, 0, 1, up) != 1 || CopyBuffer(hBB, 2, 0, 1, lo) != 1) return;
+   double c0 = iClose(_Symbol, _Period, 0), w = up[0] - lo[0], pb = w > 0 ? (c0 - lo[0]) / w : 0.5;
+   string st = "Trung tinh";
+   if(rsi[0] <= InpRsiLow && pb <= InpPbLow) st = "QUA BAN - cho BUY khi nen dong";
+   else if(rsi[0] >= InpRsiHigh && pb >= InpPbHigh) st = "QUA MUA - cho SELL khi nen dong";
+   double winPerLot = PerLot(InpTpUsd);
+   double nextLot = (g_cum > 0 && winPerLot > 0) ? MathCeil((g_cum + InpBaseLot * winPerLot) / winPerLot / 0.01) * 0.01 : InpBaseLot;
+   Comment(StringFormat("GoldBot RSI+BB Recovery | %s %s\nRSI(%d): %.1f   %%B: %.2f   BB: %.2f - %.2f\nTrang thai: %s\nLo tich luy: $%.2f  |  chuoi thua: %d  |  lot ke tiep: %.2f\nEA: %s", _Symbol, EnumToString(_Period),
+                        InpRsiPeriod, rsi[0], pb, lo[0], up[0], st, g_cum, g_streak, nextLot, InpEnabled ? "BAT" : "TAT"));
+  }
+
+//+------------------------------------------------------------------+
 void OnTick()
   {
    if(!InpEnabled) return;
    datetime cur = iTime(_Symbol, _Period, 0);
    if(cur == g_lastBar) return;
    g_lastBar = cur;
+   if(InpShowChart) UpdatePanel();
 
    double eq = AccountInfoDouble(ACCOUNT_EQUITY);
    if(eq > g_peak) { g_peak = eq; SaveState(); }
@@ -162,19 +267,9 @@ void OnTick()
    if(HasPosition()) return;
    if((int)SymbolInfoInteger(_Symbol, SYMBOL_SPREAD) > InpMaxSpreadPts) return;
 
-   double rsi[], up[], lo[];
-   ArraySetAsSeries(rsi, true); ArraySetAsSeries(up, true); ArraySetAsSeries(lo, true);
-   if(CopyBuffer(hRSI, 0, 1, 2, rsi) != 2 || CopyBuffer(hBB, 1, 1, 2, up) != 2 || CopyBuffer(hBB, 2, 1, 2, lo) != 2) return;
-   double c1 = iClose(_Symbol, _Period, 1), c2 = iClose(_Symbol, _Period, 2);
-   double w1 = up[0] - lo[0], w2 = up[1] - lo[1];
-   if(w1 <= 0 || w2 <= 0) return;
-   double pb1 = (c1 - lo[0]) / w1, pb2 = (c2 - lo[1]) / w2;
-
-   bool buyNow  = rsi[0] <= InpRsiLow  && pb1 <= InpPbLow;
-   bool buyPrev = rsi[1] <= InpRsiLow  && pb2 <= InpPbLow;
-   bool selNow  = rsi[0] >= InpRsiHigh && pb1 >= InpPbHigh;
-   bool selPrev = rsi[1] >= InpRsiHigh && pb2 >= InpPbHigh;
-   bool buy = buyNow && !buyPrev, sell = selNow && !selPrev;   // chi bar dau tien cua vung
+   bool buy, sell; double rsiV, pbV;
+   if(!SignalAt(1, buy, sell, rsiV, pbV)) return;
+   if(InpShowChart) { if(buy) DrawSignalArrow(1, true); if(sell) DrawSignalArrow(1, false); }
    if(!buy && !sell) return;
 
    double lots = CalcLots(buy);
