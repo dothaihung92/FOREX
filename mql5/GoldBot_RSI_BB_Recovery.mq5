@@ -257,7 +257,12 @@ void OnTick()
    datetime cur = iTime(_Symbol, _Period, 0);
    if(cur == g_lastBar) return;
    g_lastBar = cur;
-   if(InpShowChart) UpdatePanel();
+   if(InpShowChart)
+     {
+      UpdatePanel();
+      bool bb, ss; double r0, p0;                       // ve mui ten ke ca khi dang co lenh mo
+      if(SignalAt(1, bb, ss, r0, p0)) { if(bb) DrawSignalArrow(1, true); if(ss) DrawSignalArrow(1, false); }
+     }
 
    double eq = AccountInfoDouble(ACCOUNT_EQUITY);
    if(eq > g_peak) { g_peak = eq; SaveState(); }
@@ -269,7 +274,6 @@ void OnTick()
 
    bool buy, sell; double rsiV, pbV;
    if(!SignalAt(1, buy, sell, rsiV, pbV)) return;
-   if(InpShowChart) { if(buy) DrawSignalArrow(1, true); if(sell) DrawSignalArrow(1, false); }
    if(!buy && !sell) return;
 
    double lots = CalcLots(buy);
