@@ -54,10 +54,14 @@ datetime g_lastBar = 0;
 string   gvCum, gvStreak, gvPeak;
 const string PFX = "RSIBB_";
 string   g_bbName = "", g_rsiName = "";
+double   g_totalPnl = 0.0;      // tong lai/lo da dong cua EA (tinh tu lich su)
+int      g_nWin = 0, g_nLoss = 0;
 
 double   g_cum = 0.0;      // lo tich luy tu lan thang cuoi (so duong, USD)
 int      g_streak = 0;
 double   g_peak = 0.0;
+
+void RecordClose(const ulong deal, const double pnl);   // khai bao truoc
 
 //+------------------------------------------------------------------+
 int OnInit()
@@ -99,6 +103,7 @@ void OnTradeTransaction(const MqlTradeTransaction &t, const MqlTradeRequest &rq,
    long e = HistoryDealGetInteger(tk, DEAL_ENTRY);
    if(e != DEAL_ENTRY_OUT && e != DEAL_ENTRY_OUT_BY) return;
    double pnl = HistoryDealGetDouble(tk, DEAL_PROFIT) + HistoryDealGetDouble(tk, DEAL_COMMISSION) + HistoryDealGetDouble(tk, DEAL_SWAP);
+   RecordClose(tk, pnl);
    if(pnl > 0) { g_cum = 0; g_streak = 0; }
    else
      {
@@ -190,6 +195,44 @@ void DrawSignalArrow(const int shift, const bool isBuy)
    ObjectSetString(0, nm, OBJPROP_TOOLTIP, isBuy ? "Tin hieu BUY (RSI<=20 & %B<=0.2)" : "Tin hieu SELL (RSI>=80 & %B>=0.8)");
   }
 
+// Ghi nhan 1 lenh dong: cong don + ve nhan profit tai gia cat lenh
+void RecordClose(const ulong deal, const double pnl)
+  {
+   g_totalPnl += pnl;
+   if(pnl > 0) g_nWin++; else g_nLoss++;
+   if(!InpShowChart) return;
+   datetime t = (datetime)HistoryDealGetInteger(deal, DEAL_TIME);
+   double px = HistoryDealGetDouble(deal, DEAL_PRICE);
+   string nm = PFX + "P_" + (string)deal;
+   if(ObjectFind(0, nm) >= 0) return;
+   bool win = pnl > 0;
+   ObjectCreate(0, nm, OBJ_TEXT, 0, t, px);
+   ObjectSetString(0, nm, OBJPROP_TEXT, StringFormat("%s$%.2f", win ? "+" : "-", MathAbs(pnl)));
+   ObjectSetInteger(0, nm, OBJPROP_COLOR, win ? InpBuyColor : InpSellColor);
+   ObjectSetInteger(0, nm, OBJPROP_FONTSIZE, 9);
+   ObjectSetInteger(0, nm, OBJPROP_ANCHOR, win ? ANCHOR_LOWER : ANCHOR_UPPER);
+   ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
+   ObjectSetString(0, nm, OBJPROP_TOOLTIP, StringFormat("Dong lenh: %.2f USD (tong EA: %.2f)", pnl, g_totalPnl));
+   PrintFormat("PROFIT lenh dong: %s%.2f USD | tong EA: %.2f USD (%d thang / %d thua)", win ? "+" : "", pnl, g_totalPnl, g_nWin, g_nLoss);
+   ChartRedraw();
+  }
+
+// Nap lai lich su lenh cua EA: ve nhan profit cho cac lenh da dong + tinh tong
+void LoadHistory()
+  {
+   g_totalPnl = 0; g_nWin = 0; g_nLoss = 0;
+   if(!HistorySelect(0, TimeCurrent())) return;
+   for(int i = 0; i < HistoryDealsTotal(); i++)
+     {
+      ulong tk = HistoryDealGetTicket(i);
+      if(HistoryDealGetInteger(tk, DEAL_MAGIC) != InpMagic || HistoryDealGetString(tk, DEAL_SYMBOL) != _Symbol) continue;
+      long e = HistoryDealGetInteger(tk, DEAL_ENTRY);
+      if(e != DEAL_ENTRY_OUT && e != DEAL_ENTRY_OUT_BY) continue;
+      double pnl = HistoryDealGetDouble(tk, DEAL_PROFIT) + HistoryDealGetDouble(tk, DEAL_COMMISSION) + HistoryDealGetDouble(tk, DEAL_SWAP);
+      RecordClose(tk, pnl);
+     }
+  }
+
 void SetupChart()
   {
    // Bollinger tren cua so gia, RSI o cua so con
@@ -210,6 +253,7 @@ void SetupChart()
       ObjectSetInteger(0, nm, OBJPROP_STYLE, STYLE_DASH);
       ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
      }
+   LoadHistory();
    // mui ten lich su
    int bars = MathMin(InpHistBars, Bars(_Symbol, _Period) - InpBbPeriod - InpRsiPeriod - 5);
    for(int sh = bars; sh >= 1; sh--)
@@ -246,8 +290,8 @@ void UpdatePanel()
    else if(rsi[0] >= InpRsiHigh && pb >= InpPbHigh) st = "QUA MUA - cho SELL khi nen dong";
    double winPerLot = PerLot(InpTpUsd);
    double nextLot = (g_cum > 0 && winPerLot > 0) ? MathCeil((g_cum + InpBaseLot * winPerLot) / winPerLot / 0.01) * 0.01 : InpBaseLot;
-   Comment(StringFormat("GoldBot RSI+BB Recovery | %s %s\nRSI(%d): %.1f   %%B: %.2f   BB: %.2f - %.2f\nTrang thai: %s\nLo tich luy: $%.2f  |  chuoi thua: %d  |  lot ke tiep: %.2f\nEA: %s", _Symbol, EnumToString(_Period),
-                        InpRsiPeriod, rsi[0], pb, lo[0], up[0], st, g_cum, g_streak, nextLot, InpEnabled ? "BAT" : "TAT"));
+   Comment(StringFormat("GoldBot RSI+BB Recovery | %s %s\nRSI(%d): %.1f   %%B: %.2f   BB: %.2f - %.2f\nTrang thai: %s\nLo tich luy: $%.2f  |  chuoi thua: %d  |  lot ke tiep: %.2f\nProfit da dong: $%.2f  (%d thang / %d thua)\nEA: %s", _Symbol, EnumToString(_Period),
+                        InpRsiPeriod, rsi[0], pb, lo[0], up[0], st, g_cum, g_streak, nextLot, g_totalPnl, g_nWin, g_nLoss, InpEnabled ? "BAT" : "TAT"));
   }
 
 //+------------------------------------------------------------------+
