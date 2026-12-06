@@ -2546,3 +2546,10 @@ thế, không DCA/martingale, rủi ro tính trên vốn cố định `InpBaseEq
 hòa vốn cần 16,7% thắng nhưng thực tế chỉ 14-18% nên **hầu hết 48 cấu hình có PF < 1**. Duy nhất M15 / CROSS /
 SL 2 ATR dương ở cả hai giai đoạn (PF 1,15 trên 2020-22 và 1,10 trên 2023-25; 141 và 190 lệnh; ~+0,1R/lệnh,
 ~65 lệnh/năm, tương đương ~+6-7%/năm ở rủi ro 1%). Chọn từ 48 ô nên có thể là nhiễu. Chưa biên dịch trên MT5.
+
+## Hien thi BB + RSI tren bieu do (MT5)
+- `mql5/GoldRSI_Panel.mq5`: RSI(14) o cua so con, moc 20/80, doi mau xanh/do trong vung qua ban/qua mua.
+- `mql5/GoldRSI_BB_Chart.mq5`: Bollinger(20,2) tren bieu do gia + mui ten BUY/SELL dung dieu kien cua EA
+  `GoldBot_RSI_BB_Recovery` (chi nen dau cua vung), bang trang thai (RSI, %B) va canh bao.
+  Bien dich CA HAI file trong MetaEditor (F7) roi keo `GoldRSI_BB_Chart` len chart XAUUSD M5; cua so RSI tu dong duoc them.
+  Chua bien dich/kiem thu tren MT5 that.
