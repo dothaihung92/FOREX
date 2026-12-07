@@ -68,6 +68,7 @@ double   g_peak = 0.0;
 // thong ke
 int      g_curLossRun = 0;          // so lenh thua LIEN TIEP hien tai (thong ke, khong bi reset boi InpResetAfter)
 int      g_maxLossRun = 0;          // chuoi thua lien tiep dai nhat
+double   g_worstLoss = 0.0;         // lenh dong am sau nhat (so duong, USD)
 double   g_curLossSum = 0.0;        // tong lo cua chuoi thua lien tiep dang chay (so duong)
 double   g_worstStreakSum = 0.0;    // TONG lo lon nhat cua 1 chuoi thua lien tiep (so duong, USD)
 int      g_worstStreakN = 0;        // so lenh cua chuoi do
@@ -226,6 +227,7 @@ void RecordClose(const ulong deal, const double pnl)
      {
       g_nLoss++; g_curLossRun++;
       if(g_curLossRun > g_maxLossRun) g_maxLossRun = g_curLossRun;
+      if(-pnl > g_worstLoss) g_worstLoss = -pnl;
       g_curLossSum += -pnl;
       if(g_curLossSum > g_worstStreakSum) { g_worstStreakSum = g_curLossSum; g_worstStreakN = g_curLossRun; }
      }
@@ -249,7 +251,7 @@ void RecordClose(const ulong deal, const double pnl)
 // Nap lai lich su lenh cua EA: ve nhan profit cho cac lenh da dong + tinh tong
 void LoadHistory()
   {
-   g_totalPnl = 0; g_nWin = 0; g_nLoss = 0; g_curLossRun = 0; g_maxLossRun = 0; g_curLossSum = 0; g_worstStreakSum = 0; g_worstStreakN = 0;
+   g_totalPnl = 0; g_nWin = 0; g_nLoss = 0; g_curLossRun = 0; g_maxLossRun = 0; g_curLossSum = 0; g_worstStreakSum = 0; g_worstStreakN = 0; g_worstLoss = 0;
    if(!HistorySelect(0, TimeCurrent())) return;
    for(int i = 0; i < HistoryDealsTotal(); i++)
      {
@@ -307,6 +309,34 @@ void CleanupChart()
      }
   }
 
+// Von hien tai chiu duoc toi da bao nhieu lenh thua lien tiep NUA (theo luat gap lo, SL = InpSlUsd)
+int SurviveLosses(double &lastLot, string &why)
+  {
+   double step = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_STEP), minL = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MIN);
+   double maxL = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MAX);
+   if(InpMaxLots > 0) maxL = MathMin(maxL, InpMaxLots);
+   double ask = SymbolInfoDouble(_Symbol, SYMBOL_ASK), bid = SymbolInfoDouble(_Symbol, SYMBOL_BID), spread = ask - bid;
+   double winPerLot = PerLot(InpTpUsd - spread), lossPerLot = PerLot(InpSlUsd + spread);
+   lastLot = 0; why = "";
+   if(winPerLot <= 0 || lossPerLot <= 0 || step <= 0) return 0;
+   double eq = AccountInfoDouble(ACCOUNT_EQUITY), cum = g_cum, newLoss = 0;
+   int k = 0;
+   for(int n = 0; n < 500; n++)
+     {
+      double lots = (cum > 0) ? MathCeil((cum + InpBaseLot * winPerLot) / winPerLot / step) * step : InpBaseLot;
+      lots = MathMax(MathMin(lots, MathFloor(maxL / step) * step), minL);
+      double m;
+      if(!OrderCalcMargin(ORDER_TYPE_BUY, _Symbol, lots, ask, m)) { why = "khong tinh duoc ky quy"; break; }
+      double eqNow = eq - newLoss;
+      if(m > eqNow * InpMarginUsePct / 100.0) { why = "het ky quy"; break; }
+      double loss = lots * lossPerLot;
+      if(loss >= eqNow) { why = "het von"; break; }
+      newLoss += loss; cum += loss; k++; lastLot = lots;
+     }
+   if(why == "") why = "tren 500";
+   return k;
+  }
+
 // Theo doi lai/lo dang treo; ghi nho muc am sau nhat cua lenh dang mo
 void TrackFloat()
   {
@@ -352,9 +382,9 @@ void UpdatePanel()
    else if(rsi[0] >= InpRsiHigh && pb >= InpPbHigh) { st = "QUA MUA - cho SELL"; stc = InpSellColor; }
    double winPerLot = PerLot(InpTpUsd);
    double nextLot = (g_cum > 0 && winPerLot > 0) ? MathCeil((g_cum + InpBaseLot * winPerLot) / winPerLot / 0.01) * 0.01 : InpBaseLot;
-   int rows = 9;
+   int rows = 10;
    string bg = PFX + "BG";
-   int rowH = InpPanelFont * 2 + 2, W = InpPanelFont * 30, H = rows * rowH + 20;
+   int rowH = InpPanelFont * 2 + 2, W = InpPanelFont * 36, H = rows * rowH + 20;
    if(ObjectFind(0, bg) < 0)
      {
       ObjectCreate(0, bg, OBJ_RECTANGLE_LABEL, 0, 0, 0);
@@ -376,9 +406,12 @@ void UpdatePanel()
    PanelRow(3, StringFormat("PROFIT DA DONG: %s$%.2f", g_totalPnl >= 0 ? "+" : "-", MathAbs(g_totalPnl)), pc);
    PanelRow(4, StringFormat("CHUOI THUA DAI NHAT: %d lenh", g_maxLossRun), clrOrangeRed);
    PanelRow(5, StringFormat("TONG AM LON NHAT 1 CHUOI: -$%.2f (%d lenh)", g_worstStreakSum, g_worstStreakN), clrOrangeRed);
-   PanelRow(6, StringFormat("Am sau nhat khi dang mo: -$%.2f", g_worstFloat), clrOrangeRed);
+   double worst1 = MathMax(g_worstLoss, g_openFloat < 0 ? -g_openFloat : 0.0);   // lenh am sau nhat (ke ca lenh dang mo)
+   PanelRow(6, StringFormat("LENH AM SAU NHAT: -$%.2f", worst1), clrOrangeRed);
    PanelRow(7, StringFormat("Dang mo: %s  %s$%.2f", g_openDesc, g_openFloat >= 0 ? "+" : "-", MathAbs(g_openFloat)), g_openDesc == "Khong co lenh mo" ? clrSilver : fc);
    PanelRow(8, StringFormat("Lot ke tiep: %.2f   Lo tich luy: $%.2f", nextLot, g_cum), clrSilver);
+   double lastLot; string why; int sv = SurviveLosses(lastLot, why);
+   PanelRow(9, StringFormat("VON CON CHIU DUOC: %d lenh thua nua (lot cuoi %.2f, %s)", sv, lastLot, why), sv < 8 ? clrOrangeRed : (sv < 11 ? clrOrange : InpBuyColor));
    ChartRedraw();
   }
 
