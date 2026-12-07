@@ -45,7 +45,7 @@ input color  InpSellColor   = clrRed;
 input group "=== An toan ==="
 input bool   InpEnabled     = true;
 input double InpKillDDPct   = 0.0;      // 0 = tat. >0: dung bot neu equity giam >= % so voi dinh (equity peak)
-input int    InpMaxSpreadPts= 60;
+input double InpMaxSpreadUsd= 0.60;     // bo qua khi spread (gia, USD/oz) lon hon. XAUUSDm 3 so le: spread $0.20 = 200 point
 input long   InpMagic       = 20260610;
 input int    InpDeviation   = 30;
 
@@ -318,11 +318,13 @@ void OnTick()
      { Print("KILL-SWITCH: equity giam qua muc, EA dung vao lenh"); return; }
 
    if(HasPosition()) return;
-   if((int)SymbolInfoInteger(_Symbol, SYMBOL_SPREAD) > InpMaxSpreadPts) return;
 
    bool buy, sell; double rsiV, pbV;
    if(!SignalAt(1, buy, sell, rsiV, pbV)) return;
    if(!buy && !sell) return;
+   double spreadUsd = SymbolInfoDouble(_Symbol, SYMBOL_ASK) - SymbolInfoDouble(_Symbol, SYMBOL_BID);
+   if(spreadUsd > InpMaxSpreadUsd)
+     { PrintFormat("Co tin hieu %s nhung BO QUA: spread $%.3f > gioi han $%.2f", buy ? "BUY" : "SELL", spreadUsd, InpMaxSpreadUsd); return; }
 
    double lots = CalcLots(buy);
    if(lots <= 0) return;
