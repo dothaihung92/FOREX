@@ -41,6 +41,9 @@ input bool   InpShowChart   = true;     // ve BB + RSI (cua so con, moc 20/80) +
 input int    InpHistBars    = 1000;     // so nen lich su ve mui ten tin hieu
 input color  InpBuyColor    = clrLime;
 input color  InpSellColor   = clrRed;
+input int    InpPanelFont   = 14;       // co chu bang thong ke (to hon: 16-20)
+input int    InpPanelX      = 10;       // vi tri bang (pixel tu goc trai tren)
+input int    InpPanelY      = 25;
 
 input group "=== An toan ==="
 input bool   InpEnabled     = true;
@@ -62,8 +65,17 @@ int      g_nWin = 0, g_nLoss = 0;
 double   g_cum = 0.0;      // lo tich luy tu lan thang cuoi (so duong, USD)
 int      g_streak = 0;
 double   g_peak = 0.0;
+// thong ke
+int      g_curLossRun = 0;          // so lenh thua LIEN TIEP hien tai (thong ke, khong bi reset boi InpResetAfter)
+int      g_maxLossRun = 0;          // chuoi thua lien tiep dai nhat
+double   g_worstLoss = 0.0;         // lenh dong am nhat (so duong, USD)
+double   g_worstFloat = 0.0;        // lenh dang mo tung am sau nhat (so duong, USD)
+double   g_openFloat = 0.0;         // lai/lo dang treo hien tai
+string   g_openDesc = "";
+string   gvWorst;
 
 void RecordClose(const ulong deal, const double pnl);   // khai bao truoc
+void UpdatePanel();
 
 //+------------------------------------------------------------------+
 int OnInit()
@@ -83,6 +95,8 @@ int OnInit()
    g_cum    = GlobalVariableCheck(gvCum)    ? GlobalVariableGet(gvCum)    : 0.0;
    g_streak = GlobalVariableCheck(gvStreak) ? (int)GlobalVariableGet(gvStreak) : 0;
    g_peak   = GlobalVariableCheck(gvPeak)   ? GlobalVariableGet(gvPeak)   : AccountInfoDouble(ACCOUNT_EQUITY);
+   gvWorst  = StringFormat("RECOV_%I64d_worstfloat", InpMagic);
+   g_worstFloat = GlobalVariableCheck(gvWorst) ? GlobalVariableGet(gvWorst) : 0.0;
    PrintFormat("Recovery EA: cum=%.2f streak=%d peak=%.2f", g_cum, g_streak, g_peak);
    if(InpShowChart) SetupChart();
    return INIT_SUCCEEDED;
@@ -95,7 +109,7 @@ void OnDeinit(const int reason)
   }
 void SaveState()
   {
-   GlobalVariableSet(gvCum, g_cum); GlobalVariableSet(gvStreak, g_streak); GlobalVariableSet(gvPeak, g_peak);
+   GlobalVariableSet(gvCum, g_cum); GlobalVariableSet(gvStreak, g_streak); GlobalVariableSet(gvPeak, g_peak); GlobalVariableSet(gvWorst, g_worstFloat);
   }
 //+------------------------------------------------------------------+
 // Cap nhat trang thai khi 1 lenh cua EA dong
@@ -118,7 +132,8 @@ void OnTradeTransaction(const MqlTradeTransaction &t, const MqlTradeRequest &rq,
    double eq = AccountInfoDouble(ACCOUNT_EQUITY);
    if(eq > g_peak) g_peak = eq;
    SaveState();
-   PrintFormat("Lenh dong pnl=%.2f -> cum=%.2f streak=%d", pnl, g_cum, g_streak);
+   PrintFormat("Lenh dong pnl=%.2f -> cum=%.2f streak=%d | chuoi thua max %d | lenh am nhat -%.2f", pnl, g_cum, g_streak, g_maxLossRun, g_worstLoss);
+   if(InpShowChart) UpdatePanel();
   }
 //+------------------------------------------------------------------+
 bool HasPosition()
@@ -204,7 +219,13 @@ void DrawSignalArrow(const int shift, const bool isBuy)
 void RecordClose(const ulong deal, const double pnl)
   {
    g_totalPnl += pnl;
-   if(pnl > 0) g_nWin++; else g_nLoss++;
+   if(pnl > 0) { g_nWin++; g_curLossRun = 0; }
+   else
+     {
+      g_nLoss++; g_curLossRun++;
+      if(g_curLossRun > g_maxLossRun) g_maxLossRun = g_curLossRun;
+      if(-pnl > g_worstLoss) g_worstLoss = -pnl;
+     }
    if(!InpShowChart) return;
    datetime t = (datetime)HistoryDealGetInteger(deal, DEAL_TIME);
    double px = HistoryDealGetDouble(deal, DEAL_PRICE);
@@ -225,7 +246,7 @@ void RecordClose(const ulong deal, const double pnl)
 // Nap lai lich su lenh cua EA: ve nhan profit cho cac lenh da dong + tinh tong
 void LoadHistory()
   {
-   g_totalPnl = 0; g_nWin = 0; g_nLoss = 0;
+   g_totalPnl = 0; g_nWin = 0; g_nLoss = 0; g_curLossRun = 0; g_maxLossRun = 0; g_worstLoss = 0;
    if(!HistorySelect(0, TimeCurrent())) return;
    for(int i = 0; i < HistoryDealsTotal(); i++)
      {
@@ -283,31 +304,94 @@ void CleanupChart()
      }
   }
 
+// Theo doi lai/lo dang treo; ghi nho muc am sau nhat cua lenh dang mo
+void TrackFloat()
+  {
+   g_openFloat = 0; g_openDesc = "Khong co lenh mo";
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+     {
+      ulong t = PositionGetTicket(i);
+      if(t == 0 || PositionGetString(POSITION_SYMBOL) != _Symbol || PositionGetInteger(POSITION_MAGIC) != InpMagic) continue;
+      g_openFloat = PositionGetDouble(POSITION_PROFIT) + PositionGetDouble(POSITION_SWAP);
+      g_openDesc = StringFormat("%s %.2f lot", PositionGetInteger(POSITION_TYPE) == POSITION_TYPE_BUY ? "BUY" : "SELL", PositionGetDouble(POSITION_VOLUME));
+      if(-g_openFloat > g_worstFloat) { g_worstFloat = -g_openFloat; GlobalVariableSet(gvWorst, g_worstFloat); }
+     }
+  }
+
+// Bang thong ke lon: nen toi + chu to, moi dong 1 label
+void PanelRow(const int row, const string text, const color clr)
+  {
+   string nm = PFX + "ROW" + (string)row;
+   if(ObjectFind(0, nm) < 0)
+     {
+      ObjectCreate(0, nm, OBJ_LABEL, 0, 0, 0);
+      ObjectSetInteger(0, nm, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+      ObjectSetInteger(0, nm, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
+      ObjectSetInteger(0, nm, OBJPROP_XDISTANCE, InpPanelX + 12);
+      ObjectSetInteger(0, nm, OBJPROP_YDISTANCE, InpPanelY + 10 + row * (InpPanelFont * 2 + 2));
+      ObjectSetString(0, nm, OBJPROP_FONT, "Arial Bold");
+      ObjectSetInteger(0, nm, OBJPROP_FONTSIZE, InpPanelFont);
+      ObjectSetInteger(0, nm, OBJPROP_SELECTABLE, false);
+      ObjectSetInteger(0, nm, OBJPROP_ZORDER, 1);
+     }
+   ObjectSetString(0, nm, OBJPROP_TEXT, text);
+   ObjectSetInteger(0, nm, OBJPROP_COLOR, clr);
+  }
+
 void UpdatePanel()
   {
    double rsi[], up[], lo[];
    ArraySetAsSeries(rsi, true); ArraySetAsSeries(up, true); ArraySetAsSeries(lo, true);
    if(CopyBuffer(hRSI, 0, 0, 1, rsi) != 1 || CopyBuffer(hBB, 1, 0, 1, up) != 1 || CopyBuffer(hBB, 2, 0, 1, lo) != 1) return;
    double c0 = iClose(_Symbol, g_tf, 0), w = up[0] - lo[0], pb = w > 0 ? (c0 - lo[0]) / w : 0.5;
-   string st = "Trung tinh";
-   if(rsi[0] <= InpRsiLow && pb <= InpPbLow) st = "QUA BAN - cho BUY khi nen dong";
-   else if(rsi[0] >= InpRsiHigh && pb >= InpPbHigh) st = "QUA MUA - cho SELL khi nen dong";
+   string st = "Trung tinh"; color stc = clrSilver;
+   if(rsi[0] <= InpRsiLow && pb <= InpPbLow) { st = "QUA BAN - cho BUY"; stc = InpBuyColor; }
+   else if(rsi[0] >= InpRsiHigh && pb >= InpPbHigh) { st = "QUA MUA - cho SELL"; stc = InpSellColor; }
    double winPerLot = PerLot(InpTpUsd);
    double nextLot = (g_cum > 0 && winPerLot > 0) ? MathCeil((g_cum + InpBaseLot * winPerLot) / winPerLot / 0.01) * 0.01 : InpBaseLot;
-   Comment(StringFormat("GoldBot RSI+BB Recovery | %s %s\nRSI(%d): %.1f   %%B: %.2f   BB: %.2f - %.2f\nTrang thai: %s\nLo tich luy: $%.2f  |  chuoi thua: %d  |  lot ke tiep: %.2f\nProfit da dong: $%.2f  (%d thang / %d thua)\nEA: %s", _Symbol, EnumToString(g_tf),
-                        InpRsiPeriod, rsi[0], pb, lo[0], up[0], st, g_cum, g_streak, nextLot, g_totalPnl, g_nWin, g_nLoss, InpEnabled ? "BAT" : "TAT"));
+   int rows = 10;
+   string bg = PFX + "BG";
+   int rowH = InpPanelFont * 2 + 2, W = InpPanelFont * 30, H = rows * rowH + 20;
+   if(ObjectFind(0, bg) < 0)
+     {
+      ObjectCreate(0, bg, OBJ_RECTANGLE_LABEL, 0, 0, 0);
+      ObjectSetInteger(0, bg, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+      ObjectSetInteger(0, bg, OBJPROP_XDISTANCE, InpPanelX);
+      ObjectSetInteger(0, bg, OBJPROP_YDISTANCE, InpPanelY);
+      ObjectSetInteger(0, bg, OBJPROP_BGCOLOR, C'16,20,32');
+      ObjectSetInteger(0, bg, OBJPROP_BORDER_TYPE, BORDER_FLAT);
+      ObjectSetInteger(0, bg, OBJPROP_COLOR, clrDimGray);
+      ObjectSetInteger(0, bg, OBJPROP_SELECTABLE, false);
+      ObjectSetInteger(0, bg, OBJPROP_ZORDER, 0);
+     }
+   ObjectSetInteger(0, bg, OBJPROP_XSIZE, W); ObjectSetInteger(0, bg, OBJPROP_YSIZE, H);
+   color pc = g_totalPnl >= 0 ? InpBuyColor : InpSellColor;
+   color fc = g_openFloat >= 0 ? InpBuyColor : InpSellColor;
+   PanelRow(0, StringFormat("GOLDBOT RSI+BB  %s  [%s]", EnumToString(g_tf), InpEnabled ? "BAT" : "TAT"), clrWhite);
+   PanelRow(1, StringFormat("RSI %.1f | %%B %.2f | %s", rsi[0], pb, st), stc);
+   PanelRow(2, StringFormat("Tong lenh: %d  (thang %d / thua %d)", g_nWin + g_nLoss, g_nWin, g_nLoss), clrWhite);
+   PanelRow(3, StringFormat("PROFIT DA DONG: %s$%.2f", g_totalPnl >= 0 ? "+" : "-", MathAbs(g_totalPnl)), pc);
+   PanelRow(4, StringFormat("Chuoi thua hien tai: %d lenh", g_curLossRun), g_curLossRun >= 3 ? clrOrange : clrWhite);
+   PanelRow(5, StringFormat("CHUOI THUA DAI NHAT: %d lenh", g_maxLossRun), clrOrangeRed);
+   PanelRow(6, StringFormat("LENH AM NHAT (da dong): -$%.2f", g_worstLoss), clrOrangeRed);
+   PanelRow(7, StringFormat("Am sau nhat khi dang mo: -$%.2f", g_worstFloat), clrOrangeRed);
+   PanelRow(8, StringFormat("Dang mo: %s  %s$%.2f", g_openDesc, g_openFloat >= 0 ? "+" : "-", MathAbs(g_openFloat)), g_openDesc == "Khong co lenh mo" ? clrSilver : fc);
+   PanelRow(9, StringFormat("Lot ke tiep: %.2f   Lo tich luy: $%.2f", nextLot, g_cum), clrSilver);
+   ChartRedraw();
   }
 
 //+------------------------------------------------------------------+
 void OnTick()
   {
+   TrackFloat();
+   static uint lastPanel = 0;
+   if(InpShowChart && GetTickCount() - lastPanel > 1000) { lastPanel = GetTickCount(); UpdatePanel(); }
    if(!InpEnabled) return;
    datetime cur = iTime(_Symbol, g_tf, 0);
    if(cur == g_lastBar) return;
    g_lastBar = cur;
    if(InpShowChart)
      {
-      UpdatePanel();
       bool bb, ss; double r0, p0;                       // ve mui ten ke ca khi dang co lenh mo
       if(SignalAt(1, bb, ss, r0, p0)) { if(bb) DrawSignalArrow(1, true); if(ss) DrawSignalArrow(1, false); }
      }
