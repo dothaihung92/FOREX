@@ -17,6 +17,7 @@
 #include <Trade/Trade.mqh>
 
 input group "=== Tin hieu ==="
+input ENUM_TIMEFRAMES InpTF = PERIOD_M1;   // khung thoi gian EA chay (M1). PERIOD_CURRENT = theo chart
 input int    InpRsiPeriod   = 14;
 input double InpRsiLow      = 20.0;
 input double InpRsiHigh     = 80.0;
@@ -51,6 +52,7 @@ input int    InpDeviation   = 30;
 CTrade   trade;
 int      hRSI = INVALID_HANDLE, hBB = INVALID_HANDLE;
 datetime g_lastBar = 0;
+ENUM_TIMEFRAMES g_tf = PERIOD_M1;
 string   gvCum, gvStreak, gvPeak;
 const string PFX = "RSIBB_";
 string   g_bbName = "", g_rsiName = "";
@@ -66,8 +68,11 @@ void RecordClose(const ulong deal, const double pnl);   // khai bao truoc
 //+------------------------------------------------------------------+
 int OnInit()
   {
-   hRSI = iRSI(_Symbol, _Period, InpRsiPeriod, PRICE_CLOSE);
-   hBB  = iBands(_Symbol, _Period, InpBbPeriod, 0, InpBbDev, PRICE_CLOSE);
+   g_tf = (InpTF == PERIOD_CURRENT) ? (ENUM_TIMEFRAMES)Period() : InpTF;
+   if(g_tf != (ENUM_TIMEFRAMES)Period())
+      PrintFormat("LUU Y: EA chay khung %s nhung chart dang %s -> nen mo chart %s de BB/RSI hien dung", EnumToString(g_tf), EnumToString((ENUM_TIMEFRAMES)Period()), EnumToString(g_tf));
+   hRSI = iRSI(_Symbol, g_tf, InpRsiPeriod, PRICE_CLOSE);
+   hBB  = iBands(_Symbol, g_tf, InpBbPeriod, 0, InpBbDev, PRICE_CLOSE);
    if(hRSI == INVALID_HANDLE || hBB == INVALID_HANDLE) return INIT_FAILED;
    if(InpTpUsd <= 0 || InpSlUsd <= 0 || InpBaseLot <= 0) return INIT_PARAMETERS_INCORRECT;
    trade.SetExpertMagicNumber(InpMagic);
@@ -169,7 +174,7 @@ bool SignalAt(const int shift, bool &buy, bool &sell, double &rsiOut, double &pb
    double rsi[], up[], lo[];
    ArraySetAsSeries(rsi, true); ArraySetAsSeries(up, true); ArraySetAsSeries(lo, true);
    if(CopyBuffer(hRSI, 0, shift, 2, rsi) != 2 || CopyBuffer(hBB, 1, shift, 2, up) != 2 || CopyBuffer(hBB, 2, shift, 2, lo) != 2) return false;
-   double c1 = iClose(_Symbol, _Period, shift), c2 = iClose(_Symbol, _Period, shift + 1);
+   double c1 = iClose(_Symbol, g_tf, shift), c2 = iClose(_Symbol, g_tf, shift + 1);
    double w1 = up[0] - lo[0], w2 = up[1] - lo[1];
    if(w1 <= 0 || w2 <= 0) return false;
    double pb1 = (c1 - lo[0]) / w1, pb2 = (c2 - lo[1]) / w2;
@@ -184,10 +189,10 @@ bool SignalAt(const int shift, bool &buy, bool &sell, double &rsiOut, double &pb
 // ---- Hien thi tren bieu do ----
 void DrawSignalArrow(const int shift, const bool isBuy)
   {
-   datetime t = iTime(_Symbol, _Period, shift);
+   datetime t = iTime(_Symbol, g_tf, shift);
    string nm = PFX + (isBuy ? "B_" : "S_") + (string)(long)t;
    if(ObjectFind(0, nm) >= 0) return;
-   double px = isBuy ? iLow(_Symbol, _Period, shift) - 0.6 : iHigh(_Symbol, _Period, shift) + 0.6;
+   double px = isBuy ? iLow(_Symbol, g_tf, shift) - 0.6 : iHigh(_Symbol, g_tf, shift) + 0.6;
    ObjectCreate(0, nm, isBuy ? OBJ_ARROW_UP : OBJ_ARROW_DOWN, 0, t, px);
    ObjectSetInteger(0, nm, OBJPROP_COLOR, isBuy ? InpBuyColor : InpSellColor);
    ObjectSetInteger(0, nm, OBJPROP_WIDTH, 3);
@@ -236,8 +241,7 @@ void LoadHistory()
 void SetupChart()
   {
    // Bollinger tren cua so gia, RSI o cua so con
-   ChartIndicatorAdd(0, 0, hBB);
-   ChartIndicatorAdd(0, 1, hRSI);
+   if(g_tf == (ENUM_TIMEFRAMES)Period()) { ChartIndicatorAdd(0, 0, hBB); ChartIndicatorAdd(0, 1, hRSI); }
    int total = ChartIndicatorsTotal(0, 0);
    if(total > 0) g_bbName = ChartIndicatorName(0, 0, total - 1);
    int sw = ChartWindowFind(0, "RSI(" + (string)InpRsiPeriod + ")");
@@ -255,7 +259,7 @@ void SetupChart()
      }
    LoadHistory();
    // mui ten lich su
-   int bars = MathMin(InpHistBars, Bars(_Symbol, _Period) - InpBbPeriod - InpRsiPeriod - 5);
+   int bars = MathMin(InpHistBars, Bars(_Symbol, g_tf) - InpBbPeriod - InpRsiPeriod - 5);
    for(int sh = bars; sh >= 1; sh--)
      {
       bool b, s; double r, p;
@@ -284,13 +288,13 @@ void UpdatePanel()
    double rsi[], up[], lo[];
    ArraySetAsSeries(rsi, true); ArraySetAsSeries(up, true); ArraySetAsSeries(lo, true);
    if(CopyBuffer(hRSI, 0, 0, 1, rsi) != 1 || CopyBuffer(hBB, 1, 0, 1, up) != 1 || CopyBuffer(hBB, 2, 0, 1, lo) != 1) return;
-   double c0 = iClose(_Symbol, _Period, 0), w = up[0] - lo[0], pb = w > 0 ? (c0 - lo[0]) / w : 0.5;
+   double c0 = iClose(_Symbol, g_tf, 0), w = up[0] - lo[0], pb = w > 0 ? (c0 - lo[0]) / w : 0.5;
    string st = "Trung tinh";
    if(rsi[0] <= InpRsiLow && pb <= InpPbLow) st = "QUA BAN - cho BUY khi nen dong";
    else if(rsi[0] >= InpRsiHigh && pb >= InpPbHigh) st = "QUA MUA - cho SELL khi nen dong";
    double winPerLot = PerLot(InpTpUsd);
    double nextLot = (g_cum > 0 && winPerLot > 0) ? MathCeil((g_cum + InpBaseLot * winPerLot) / winPerLot / 0.01) * 0.01 : InpBaseLot;
-   Comment(StringFormat("GoldBot RSI+BB Recovery | %s %s\nRSI(%d): %.1f   %%B: %.2f   BB: %.2f - %.2f\nTrang thai: %s\nLo tich luy: $%.2f  |  chuoi thua: %d  |  lot ke tiep: %.2f\nProfit da dong: $%.2f  (%d thang / %d thua)\nEA: %s", _Symbol, EnumToString(_Period),
+   Comment(StringFormat("GoldBot RSI+BB Recovery | %s %s\nRSI(%d): %.1f   %%B: %.2f   BB: %.2f - %.2f\nTrang thai: %s\nLo tich luy: $%.2f  |  chuoi thua: %d  |  lot ke tiep: %.2f\nProfit da dong: $%.2f  (%d thang / %d thua)\nEA: %s", _Symbol, EnumToString(g_tf),
                         InpRsiPeriod, rsi[0], pb, lo[0], up[0], st, g_cum, g_streak, nextLot, g_totalPnl, g_nWin, g_nLoss, InpEnabled ? "BAT" : "TAT"));
   }
 
@@ -298,7 +302,7 @@ void UpdatePanel()
 void OnTick()
   {
    if(!InpEnabled) return;
-   datetime cur = iTime(_Symbol, _Period, 0);
+   datetime cur = iTime(_Symbol, g_tf, 0);
    if(cur == g_lastBar) return;
    g_lastBar = cur;
    if(InpShowChart)
