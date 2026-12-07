@@ -8,7 +8,13 @@ from gold_bot.indicators import bollinger_bands, rsi as rsi_f
 SPREAD = float(sys.argv[1]) if len(sys.argv) > 1 else 0.25   # $/oz round-trip spread (vao o ask, thoat o bid)
 SLIP = float(sys.argv[2]) if len(sys.argv) > 2 else 0.10     # truot gia/oz tong
 CAPITAL = 100000.0; TP = SL = 5.0; LEV = 500.0; STEP = 0.01; BASE = 0.01
-df = pd.read_csv('data/XAUUSD_M5_real.csv'); df['time'] = pd.to_datetime(df['time'], utc=True)
+import os
+DATA = os.environ.get('DATA', 'data/XAUUSD_M5_real.csv')   # vd: DATA=data/XAUUSD_M1.csv python3 ... (CSV 'time,open,high,low,close' hoac file export MT5 <DATE> <TIME>)
+df = pd.read_csv(DATA, sep=None, engine='python')
+df.columns = [str(x).strip('<>').lower() for x in df.columns]
+if 'time' not in df.columns: raise SystemExit('can cot time')
+if 'date' in df.columns: df['time'] = df['date'].astype(str) + ' ' + df['time'].astype(str)
+df['time'] = pd.to_datetime(df['time'], utc=True)
 d = df.set_index('time').sort_index()
 o, h, l, c = (d[x].to_numpy() for x in ('open', 'high', 'low', 'close')); n = len(c); idx = d.index
 up, mid, lo = bollinger_bands(d.close, 20, 2.0); up, lo = up.to_numpy(), lo.to_numpy()
