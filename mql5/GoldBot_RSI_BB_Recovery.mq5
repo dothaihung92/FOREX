@@ -16,6 +16,19 @@
 #property version   "1.00"
 #include <Trade/Trade.mqh>
 
+// Chi dung cho AFTER_SHUTDOWN_PC: can bat Tools > Options > Expert Advisors > "Allow DLL imports"
+#import "shell32.dll"
+long ShellExecuteW(long hwnd, string operation, string file, string parameters, string directory, int showCmd);
+#import
+
+enum ENUM_AFTER_WIN
+  {
+   AFTER_NONE        = 0,   // Khong lam gi
+   AFTER_STOP_EA     = 1,   // Dung vao lenh moi (EA van chay, bang van hien)
+   AFTER_CLOSE_MT5   = 2,   // Dung vao lenh + tat MetaTrader 5
+   AFTER_SHUTDOWN_PC = 3    // Dung vao lenh + TAT MAY (shutdown co dem nguoc, huy duoc)
+  };
+
 input group "=== Tin hieu ==="
 input ENUM_TIMEFRAMES InpTF = PERIOD_M1;   // khung thoi gian EA chay (M1). PERIOD_CURRENT = theo chart
 input int    InpRsiPeriod   = 14;
@@ -45,6 +58,12 @@ input int    InpPanelFont   = 14;       // co chu bang thong ke (to hon: 16-20)
 input int    InpPanelX      = 10;       // vi tri bang (pixel tu goc trai tren)
 input int    InpPanelY      = 25;
 
+input group "=== Sau khi go lo thanh cong ==="
+input ENUM_AFTER_WIN InpAfterRecovery = AFTER_NONE;  // hanh dong khi LENH THANG ket thuc chuoi thua (dang can go lo)
+input int    InpTriggerMinLosses = 1;   // chi kich hoat neu chuoi thua truoc do >= so lenh nay
+input int    InpShutdownDelaySec = 60;  // dem nguoc truoc khi tat may (huy: mo CMD go  shutdown /a )
+input bool   InpClearHalt   = false;    // dat true 1 lan de BO trang thai "da dung" va cho EA vao lenh lai
+
 input group "=== An toan ==="
 input bool   InpEnabled     = true;
 input double InpKillDDPct   = 0.0;      // 0 = tat. >0: dung bot neu equity giam >= % so voi dinh (equity peak)
@@ -65,6 +84,8 @@ int      g_nWin = 0, g_nLoss = 0;
 double   g_cum = 0.0;      // lo tich luy tu lan thang cuoi (so duong, USD)
 int      g_streak = 0;
 double   g_peak = 0.0;
+bool     g_halt = false;            // da dung vao lenh sau khi go lo xong
+string   gvHalt;
 // thong ke
 int      g_curLossRun = 0;          // so lenh thua LIEN TIEP hien tai (thong ke, khong bi reset boi InpResetAfter)
 int      g_maxLossRun = 0;          // chuoi thua lien tiep dai nhat
@@ -79,6 +100,7 @@ string   gvWorst;
 
 void RecordClose(const ulong deal, const double pnl);   // khai bao truoc
 void UpdatePanel();
+void DoAfterRecovery(const int lossRun, const double cumBefore, const double pnl);
 
 //+------------------------------------------------------------------+
 int OnInit()
@@ -98,6 +120,10 @@ int OnInit()
    g_cum    = GlobalVariableCheck(gvCum)    ? GlobalVariableGet(gvCum)    : 0.0;
    g_streak = GlobalVariableCheck(gvStreak) ? (int)GlobalVariableGet(gvStreak) : 0;
    g_peak   = GlobalVariableCheck(gvPeak)   ? GlobalVariableGet(gvPeak)   : AccountInfoDouble(ACCOUNT_EQUITY);
+   gvHalt   = StringFormat("RECOV_%I64d_halt", InpMagic);
+   if(InpClearHalt) GlobalVariableDel(gvHalt);
+   g_halt = GlobalVariableCheck(gvHalt) && GlobalVariableGet(gvHalt) > 0;
+   if(g_halt) Print("EA dang o trang thai DA DUNG (da go lo xong). Dat InpClearHalt=true de chay lai.");
    gvWorst  = StringFormat("RECOV_%I64d_worstfloat", InpMagic);
    g_worstFloat = GlobalVariableCheck(gvWorst) ? GlobalVariableGet(gvWorst) : 0.0;
    PrintFormat("Recovery EA: cum=%.2f streak=%d peak=%.2f", g_cum, g_streak, g_peak);
@@ -125,6 +151,8 @@ void OnTradeTransaction(const MqlTradeTransaction &t, const MqlTradeRequest &rq,
    long e = HistoryDealGetInteger(tk, DEAL_ENTRY);
    if(e != DEAL_ENTRY_OUT && e != DEAL_ENTRY_OUT_BY) return;
    double pnl = HistoryDealGetDouble(tk, DEAL_PROFIT) + HistoryDealGetDouble(tk, DEAL_COMMISSION) + HistoryDealGetDouble(tk, DEAL_SWAP);
+   int    lossRunBefore = g_curLossRun;      // chuoi thua dang chay truoc lenh nay
+   double cumBefore = g_cum;
    RecordClose(tk, pnl);
    if(pnl > 0) { g_cum = 0; g_streak = 0; }
    else
@@ -137,6 +165,24 @@ void OnTradeTransaction(const MqlTradeTransaction &t, const MqlTradeRequest &rq,
    SaveState();
    PrintFormat("Lenh dong pnl=%.2f -> cum=%.2f streak=%d | chuoi thua max %d | tong am chuoi lon nhat -%.2f (%d lenh)", pnl, g_cum, g_streak, g_maxLossRun, g_worstStreakSum, g_worstStreakN);
    if(InpShowChart) UpdatePanel();
+   if(pnl > 0 && lossRunBefore >= InpTriggerMinLosses && InpAfterRecovery != AFTER_NONE && !g_halt)
+      DoAfterRecovery(lossRunBefore, cumBefore, pnl);
+  }
+
+// Lenh THANG vua ket thuc 1 chuoi thua -> thuc hien hanh dong nguoi dung chon
+void DoAfterRecovery(const int lossRun, const double cumBefore, const double pnl)
+  {
+   g_halt = true; GlobalVariableSet(gvHalt, 1); SaveState();
+   string m = StringFormat("%s: THANG +%.2f USD sau chuoi %d lenh thua (lo tich luy truoc do %.2f). Tong profit EA: %.2f", _Symbol, pnl, lossRun, cumBefore, g_totalPnl);
+   Print(m); Alert(m); SendNotification(m);
+   if(InpAfterRecovery == AFTER_CLOSE_MT5) { Print("Tat MetaTrader 5"); TerminalClose(0); }
+   else if(InpAfterRecovery == AFTER_SHUTDOWN_PC)
+     {
+      int d = MathMax(InpShutdownDelaySec, 10);
+      long r = ShellExecuteW(0, "open", "shutdown.exe", StringFormat("/s /f /t %d /c \"GoldBot da go lo xong, tat may sau %d giay. Huy: shutdown /a\"", d, d), "", 0);
+      if(r <= 32) Print("Khong goi duoc shutdown (bat 'Allow DLL imports' trong Tools > Options > Expert Advisors). Ma loi=", r);
+      else PrintFormat("Da lenh TAT MAY sau %d giay. Huy bang CMD: shutdown /a", d);
+     }
   }
 //+------------------------------------------------------------------+
 bool HasPosition()
@@ -400,7 +446,7 @@ void UpdatePanel()
    ObjectSetInteger(0, bg, OBJPROP_XSIZE, W); ObjectSetInteger(0, bg, OBJPROP_YSIZE, H);
    color pc = g_totalPnl >= 0 ? InpBuyColor : InpSellColor;
    color fc = g_openFloat >= 0 ? InpBuyColor : InpSellColor;
-   PanelRow(0, StringFormat("GOLDBOT RSI+BB  %s  [%s]", EnumToString(g_tf), InpEnabled ? "BAT" : "TAT"), clrWhite);
+   PanelRow(0, StringFormat("GOLDBOT RSI+BB  %s  [%s]", EnumToString(g_tf), g_halt ? "DA DUNG - GO LO XONG" : (InpEnabled ? "BAT" : "TAT")), g_halt ? clrYellow : clrWhite);
    PanelRow(1, StringFormat("RSI %.1f | %%B %.2f | %s", rsi[0], pb, st), stc);
    PanelRow(2, StringFormat("Tong lenh: %d  (thang %d / thua %d)", g_nWin + g_nLoss, g_nWin, g_nLoss), clrWhite);
    PanelRow(3, StringFormat("PROFIT DA DONG: %s$%.2f", g_totalPnl >= 0 ? "+" : "-", MathAbs(g_totalPnl)), pc);
@@ -421,7 +467,7 @@ void OnTick()
    TrackFloat();
    static uint lastPanel = 0;
    if(InpShowChart && GetTickCount() - lastPanel > 1000) { lastPanel = GetTickCount(); UpdatePanel(); }
-   if(!InpEnabled) return;
+   if(!InpEnabled || g_halt) return;
    datetime cur = iTime(_Symbol, g_tf, 0);
    if(cur == g_lastBar) return;
    g_lastBar = cur;
