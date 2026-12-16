@@ -49,6 +49,8 @@ input double InpMaxLots     = 0.0;      // 0 = KHONG gioi han (chi theo ky quy +
 input double InpMarginUsePct= 90.0;     // chi mo neu ky quy can <= % free margin
 input int    InpResetAfter  = 0;        // 0 = khong reset; N = bo gap lo sau N lenh thua lien tiep
 
+input bool   InpRecoveryReentry = true;   // dang go lo: vao lenh tiep khi RSI/%B VAN con trong vung (khong can nen dau cua vung moi)
+
 input group "=== Hien thi tren bieu do ==="
 input bool   InpShowChart   = true;     // ve BB + RSI (cua so con, moc 20/80) + mui ten tin hieu + bang trang thai
 input int    InpHistBars    = 1000;     // so nen lich su ve mui ten tin hieu
@@ -233,7 +235,7 @@ double CalcLots(const bool isBuy)
   }
 //+------------------------------------------------------------------+
 // Tin hieu tai nen dong 'shift' (1 = nen vua dong): chi nen DAU cua vung
-bool SignalAt(const int shift, bool &buy, bool &sell, double &rsiOut, double &pbOut)
+bool SignalAt(const int shift, bool &buy, bool &sell, double &rsiOut, double &pbOut, const bool zoneState = false)
   {
    double rsi[], up[], lo[];
    ArraySetAsSeries(rsi, true); ArraySetAsSeries(up, true); ArraySetAsSeries(lo, true);
@@ -244,7 +246,8 @@ bool SignalAt(const int shift, bool &buy, bool &sell, double &rsiOut, double &pb
    double pb1 = (c1 - lo[0]) / w1, pb2 = (c2 - lo[1]) / w2;
    bool buyNow  = rsi[0] <= InpRsiLow  && pb1 <= InpPbLow,  buyPrev = rsi[1] <= InpRsiLow  && pb2 <= InpPbLow;
    bool selNow  = rsi[0] >= InpRsiHigh && pb1 >= InpPbHigh, selPrev = rsi[1] >= InpRsiHigh && pb2 >= InpPbHigh;
-   buy = buyNow && !buyPrev; sell = selNow && !selPrev;
+   buy  = zoneState ? buyNow : (buyNow && !buyPrev);     // zoneState: chi can dang trong vung (dung khi dang go lo)
+   sell = zoneState ? selNow : (selNow && !selPrev);
    rsiOut = rsi[0]; pbOut = pb1;
    return true;
   }
@@ -455,6 +458,8 @@ void UpdatePanel()
    double worst1 = MathMax(g_worstLoss, g_openFloat < 0 ? -g_openFloat : 0.0);   // lenh am sau nhat (ke ca lenh dang mo)
    PanelRow(6, StringFormat("LENH AM SAU NHAT: -$%.2f", worst1), clrOrangeRed);
    PanelRow(7, StringFormat("Dang mo: %s  %s$%.2f", g_openDesc, g_openFloat >= 0 ? "+" : "-", MathAbs(g_openFloat)), g_openDesc == "Khong co lenh mo" ? clrSilver : fc);
+   if(g_openDesc == "Khong co lenh mo" && g_cum > 0 && InpEnabled && !g_halt)
+      PanelRow(7, StringFormat("DANG GO LO $%.2f - cho %s", g_cum, InpRecoveryReentry ? "RSI vao vung" : "nen tin hieu moi"), clrOrange);
    PanelRow(8, StringFormat("Lot ke tiep: %.2f   Lo tich luy: $%.2f", nextLot, g_cum), clrSilver);
    double lastLot; string why; int sv = SurviveLosses(lastLot, why);
    PanelRow(9, StringFormat("VON CON CHIU DUOC: %d lenh thua nua (lot cuoi %.2f, %s)", sv, lastLot, why), sv < 8 ? clrOrangeRed : (sv < 11 ? clrOrange : InpBuyColor));
@@ -485,8 +490,10 @@ void OnTick()
    if(HasPosition()) return;
 
    bool buy, sell; double rsiV, pbV;
-   if(!SignalAt(1, buy, sell, rsiV, pbV)) return;
+   bool recov = (InpRecoveryReentry && g_cum > 0);
+   if(!SignalAt(1, buy, sell, rsiV, pbV, recov)) return;
    if(!buy && !sell) return;
+   if(InpShowChart) DrawSignalArrow(1, buy);
    double spreadUsd = SymbolInfoDouble(_Symbol, SYMBOL_ASK) - SymbolInfoDouble(_Symbol, SYMBOL_BID);
    if(spreadUsd > InpMaxSpreadUsd)
      { PrintFormat("Co tin hieu %s nhung BO QUA: spread $%.3f > gioi han $%.2f", buy ? "BUY" : "SELL", spreadUsd, InpMaxSpreadUsd); return; }

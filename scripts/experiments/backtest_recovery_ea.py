@@ -21,6 +21,7 @@ up, mid, lo = bollinger_bands(d.close, 20, 2.0); up, lo = up.to_numpy(), lo.to_n
 pb = (c - lo) / np.where(up - lo > 0, up - lo, np.nan); r = rsi_f(d.close, 14).to_numpy()
 buyc = (r <= 20) & (pb <= .2); selc = (r >= 80) & (pb >= .8)
 buy = buyc & ~np.roll(buyc, 1); sel = selc & ~np.roll(selc, 1)
+REENTRY = os.environ.get('REENTRY', '0') == '1'
 cost_oz = SPREAD + SLIP                       # tong chi phi/oz moi lenh
 def run(max_lot=None, reset_after=0, start=None, end=None):
     eq = CAPITAL; peak = eq; cum = 0.0; streak = 0; max_lot_used = BASE; max_streak = 0; blocks = 0; maxdd = 0; trades = wins = 0
@@ -28,8 +29,9 @@ def run(max_lot=None, reset_after=0, start=None, end=None):
     lo_i = 30 if start is None else int(np.searchsorted(idx, start)); hi_i = n - 2 if end is None else int(np.searchsorted(idx, end))
     i = lo_i
     while i < hi_i:
-        if not (buy[i] or sel[i]): i += 1; continue
-        dr = 1 if buy[i] else -1; ent = o[i + 1]
+        zb = REENTRY and cum > 0 and buyc[i]; zs = REENTRY and cum > 0 and selc[i]   # dang go lo: cho vao theo TRANG THAI vung, khong can nen dau
+        if not (buy[i] or sel[i] or zb or zs): i += 1; continue
+        dr = 1 if (buy[i] or zb) else -1; ent = o[i + 1]
         win_per_lot = 100 * (TP - SPREAD)
         lots = BASE if cum <= 0 else math.ceil((cum + BASE * win_per_lot) / win_per_lot / STEP - 1e-9) * STEP
         if max_lot: lots = min(lots, max_lot)
