@@ -7,7 +7,7 @@ import numpy as np, pandas as pd
 from gold_bot.indicators import bollinger_bands, rsi as rsi_f
 SPREAD = float(sys.argv[1]) if len(sys.argv) > 1 else 0.25   # $/oz round-trip spread (vao o ask, thoat o bid)
 SLIP = float(sys.argv[2]) if len(sys.argv) > 2 else 0.10     # truot gia/oz tong
-CAPITAL = 100000.0; TP = SL = 5.0; LEV = 500.0; STEP = 0.01; BASE = 0.01
+CAPITAL = float(__import__('os').environ.get('CAPITAL', 100000));  TP = SL = 5.0; LEV = 500.0; STEP = 0.01; BASE = 0.01
 import os
 DATA = os.environ.get('DATA', 'data/XAUUSD_M5_real.csv')   # vd: DATA=data/XAUUSD_M1.csv python3 ... (CSV 'time,open,high,low,close' hoac file export MT5 <DATE> <TIME>)
 df = pd.read_csv(DATA, sep=None, engine='python')
@@ -19,7 +19,8 @@ d = df.set_index('time').sort_index()
 o, h, l, c = (d[x].to_numpy() for x in ('open', 'high', 'low', 'close')); n = len(c); idx = d.index
 up, mid, lo = bollinger_bands(d.close, 20, 2.0); up, lo = up.to_numpy(), lo.to_numpy()
 pb = (c - lo) / np.where(up - lo > 0, up - lo, np.nan); r = rsi_f(d.close, 14).to_numpy()
-buyc = (r <= 20) & (pb <= .2); selc = (r >= 80) & (pb >= .8)
+RL, RH, PL, PH = (float(os.environ.get(k, v)) for k, v in (('RSI_LO', 20), ('RSI_HI', 80), ('PB_LO', .2), ('PB_HI', .8)))
+buyc = (r <= RL) & (pb <= PL); selc = (r >= RH) & (pb >= PH)
 buy = buyc & ~np.roll(buyc, 1); sel = selc & ~np.roll(selc, 1)
 REENTRY = os.environ.get('REENTRY', '0') == '1'
 cost_oz = SPREAD + SLIP                       # tong chi phi/oz moi lenh
@@ -58,6 +59,7 @@ def run(max_lot=None, reset_after=0, start=None, end=None):
 def show(tag, s):
     ru = f"CHAY {str(s['ruin'])[:10]}" if s['ruin'] is not None else "song sot"
     print(f"{tag:<34} lenh {s['trades']:>4} | thang {s['win']:4.1f}% | von cuoi ${s['eq']:>10,.0f} ({100*(s['eq']/CAPITAL-1):+6.1f}%) | maxDD {s['maxdd']:5.1f}% | lot max {s['max_lot']:6.2f} | chuoi thua max {s['max_streak']:>2} | reset ky quy {s['blocks']} | {ru}")
+print(f"Nguong: RSI {RL:g}/{RH:g}, %B {PL:g}/{PH:g}, re-entry={REENTRY}")
 print(f"Chi phi: spread ${SPREAD} + truot ${SLIP} = ${cost_oz}/oz/lenh. Von ${CAPITAL:,.0f}")
 for name, kw in (("Co dinh 0.01 (doi chung)", dict(max_lot=BASE)), ("EA: khong tran lot", {}), ("EA: tran 5 lot", dict(max_lot=5)),
                  ("EA: tran 1 lot", dict(max_lot=1)), ("EA: reset sau 8 thua", dict(reset_after=8))):
