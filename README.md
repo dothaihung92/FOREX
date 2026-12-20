@@ -2553,3 +2553,6 @@ SL 2 ATR dương ở cả hai giai đoạn (PF 1,15 trên 2020-22 và 1,10 trên
   `GoldBot_RSI_BB_Recovery` (chi nen dau cua vung), bang trang thai (RSI, %B) va canh bao.
   Bien dich CA HAI file trong MetaEditor (F7) roi keo `GoldRSI_BB_Chart` len chart XAUUSD M5; cua so RSI tu dong duoc them.
   Chua bien dich/kiem thu tren MT5 that.
+
+## Backtest tren TradingView
+`pine/gold_rsi_bb_recovery_strategy.pine`: strategy Pine v5 cung logic voi EA RSI+BB Recovery (lot gap lo, TP/SL $, nguong RSI/%B, tran lot, reset). Dan vao Pine Editor -> Add to chart tren XAUUSD M5 -> tab "Strategy Tester". Chua bien dich/kiem thu tren TradingView that.

@@ -1,0 +1,115 @@
+//@version=5
+// GoldBot RSI+BB Recovery - STRATEGY de backtest tren TradingView (cung logic voi EA GoldBot_RSI_BB_Recovery.mq5)
+// Tin hieu: RSI<=rsiLo & %B<=pbLo -> BUY ; RSI>=rsiHi & %B>=pbHi -> SELL (nen DAU cua vung; khi dang go lo thi chi can dang trong vung).
+// TP/SL co dinh (USD/oz). Lot gap lo: thua -> lot lenh sau du de 1 lenh thang go het lo + 1 lenh lot goc. Thang -> ve lot goc.
+// 1 lot = 100 oz (contract=100). Chi phi: commission 0.175/oz moi chieu (= $0.35/oz khu hoi, nhu backtest Python).
+// CHUA duoc bien dich tren TradingView that - dan vao Pine Editor, bam "Add to chart". Chay tot nhat tren XAUUSD M5.
+strategy("GoldBot RSI+BB Recovery", overlay=true, initial_capital=100000, pyramiding=0,
+         commission_type=strategy.commission.cash_per_contract, commission_value=0.175,
+         margin_long=0, margin_short=0, calc_on_every_tick=false, process_orders_on_close=false)
+
+rsiLen   = input.int(14, "RSI period", group="Tin hieu")
+rsiLo    = input.float(20.0, "RSI qua ban <=", group="Tin hieu")
+rsiHi    = input.float(80.0, "RSI qua mua >=", group="Tin hieu")
+bbLen    = input.int(20, "BB period", group="Tin hieu")
+bbMult   = input.float(2.0, "BB do lech chuan", group="Tin hieu")
+pbLo     = input.float(0.2, "%B <=", group="Tin hieu")
+pbHi     = input.float(0.8, "%B >=", group="Tin hieu")
+reentry  = input.bool(true, "Dang go lo: vao lai khi con trong vung (khong can nen dau)", group="Tin hieu")
+
+tpUsd    = input.float(5.0, "TP (USD/oz)", group="TP/SL")
+slUsd    = input.float(5.0, "SL (USD/oz)", group="TP/SL")
+
+baseLot  = input.float(0.01, "Lot goc", group="Gap lo")
+lotStep  = input.float(0.01, "Buoc lot", group="Gap lo")
+maxLots  = input.float(0.0, "Tran lot (0 = khong gioi han)", group="Gap lo")
+resetAft = input.int(0, "Reset sau N lenh thua (0 = khong)", group="Gap lo")
+contract = input.float(100.0, "oz / 1 lot", group="Gap lo")
+costOz   = input.float(0.35, "Chi phi $/oz khu hoi (de tinh lot gap lo)", group="Gap lo")
+
+fromT    = input.time(timestamp("2020-08-21 00:00 +0000"), "Tu ngay", group="Thoi gian")
+toT      = input.time(timestamp("2030-01-01 00:00 +0000"), "Den ngay", group="Thoi gian")
+
+rsi = ta.rsi(close, rsiLen)
+[mid, upper, lower] = ta.bb(close, bbLen, bbMult)
+pb = (close - lower) / (upper - lower)
+buyNow = rsi <= rsiLo and pb <= pbLo
+sellNow = rsi >= rsiHi and pb >= pbHi
+
+var float cum = 0.0
+var int streak = 0
+var int lossRun = 0
+var int maxRun = 0
+var float curSum = 0.0
+var float worstSum = 0.0
+var float maxLotUsed = 0.0
+var float lastNet = 0.0
+var int lastCount = 0
+
+// cap nhat trang thai khi 1 lenh vua dong
+if strategy.closedtrades > lastCount
+    pnl = strategy.netprofit - lastNet
+    if pnl > 0
+        cum := 0.0
+        streak := 0
+        lossRun := 0
+        curSum := 0.0
+    else
+        cum += -pnl
+        streak += 1
+        lossRun += 1
+        curSum += -pnl
+        maxRun := math.max(maxRun, lossRun)
+        worstSum := math.max(worstSum, curSum)
+        if resetAft > 0 and streak >= resetAft
+            cum := 0.0
+            streak := 0
+    lastNet := strategy.netprofit
+    lastCount := strategy.closedtrades
+
+recov = reentry and cum > 0
+longSig = recov ? buyNow : (buyNow and not buyNow[1])
+shortSig = recov ? sellNow : (sellNow and not sellNow[1])
+
+winPerLot = contract * (tpUsd - costOz)
+lots = cum > 0 ? math.ceil((cum + baseLot * winPerLot) / winPerLot / lotStep) * lotStep : baseLot
+lots := maxLots > 0 ? math.min(lots, maxLots) : lots
+qty = lots * contract
+
+inRange = time >= fromT and time <= toT
+if inRange and strategy.position_size == 0
+    if longSig
+        strategy.entry("L", strategy.long, qty=qty)
+        maxLotUsed := math.max(maxLotUsed, lots)
+    if shortSig
+        strategy.entry("S", strategy.short, qty=qty)
+        maxLotUsed := math.max(maxLotUsed, lots)
+
+strategy.exit("xL", "L", profit=tpUsd / syminfo.mintick, loss=slUsd / syminfo.mintick)
+strategy.exit("xS", "S", profit=tpUsd / syminfo.mintick, loss=slUsd / syminfo.mintick)
+
+plot(upper, "BB tren", color=color.new(color.blue, 30))
+plot(mid, "BB giua", color=color.new(color.gray, 50))
+plot(lower, "BB duoi", color=color.new(color.blue, 30))
+plotshape(longSig and inRange, "BUY", shape.triangleup, location.belowbar, color.lime, size=size.small)
+plotshape(shortSig and inRange, "SELL", shape.triangledown, location.abovebar, color.red, size=size.small)
+
+// Bang thong ke
+var table t = table.new(position.top_right, 2, 7, bgcolor=color.new(color.black, 20), border_width=1)
+if barstate.islast
+    wins = strategy.wintrades
+    total = strategy.closedtrades
+    table.cell(t, 0, 0, "Tong lenh", text_color=color.white)
+    table.cell(t, 1, 0, str.tostring(total) + " (thang " + str.tostring(wins) + ")", text_color=color.white)
+    table.cell(t, 0, 1, "Profit rong", text_color=color.white)
+    table.cell(t, 1, 1, str.tostring(strategy.netprofit, "#.##"), text_color=strategy.netprofit >= 0 ? color.lime : color.red)
+    table.cell(t, 0, 2, "Chuoi thua dai nhat", text_color=color.white)
+    table.cell(t, 1, 2, str.tostring(maxRun) + " lenh", text_color=color.orange)
+    table.cell(t, 0, 3, "Tong am lon nhat 1 chuoi", text_color=color.white)
+    table.cell(t, 1, 3, "-" + str.tostring(worstSum, "#.##"), text_color=color.orange)
+    table.cell(t, 0, 4, "Lot lon nhat", text_color=color.white)
+    table.cell(t, 1, 4, str.tostring(maxLotUsed, "#.##"), text_color=color.orange)
+    table.cell(t, 0, 5, "Max drawdown", text_color=color.white)
+    table.cell(t, 1, 5, str.tostring(strategy.max_drawdown, "#.##"), text_color=color.red)
+    table.cell(t, 0, 6, "Lo tich luy / lot ke tiep", text_color=color.white)
+    table.cell(t, 1, 6, str.tostring(cum, "#.##") + " / " + str.tostring(lots, "#.##"), text_color=color.white)
