@@ -47,6 +47,7 @@ input group "=== Lot gap lo ==="
 input double InpBaseLot     = 0.01;
 input double InpMaxLots     = 0.0;      // 0 = KHONG gioi han (chi theo ky quy + volume max broker)
 input double InpMarginUsePct= 90.0;     // chi mo neu ky quy can <= % free margin
+input string InpLotList = "";           // TU CHINH: lot tung buoc, cach nhau dau phay. VD "0.01,0.02,0.03,0.05,0.08". Lenh 1 = so dau; moi lenh thua -> so ke tiep; het danh sach thi giu so cuoi. De TRONG = dung he so ben duoi
 input double InpLotMultiplier = 1.5;    // sau moi lenh THUA: lot lenh ke = lot lenh vua thua x he so nay (0 = tinh lot de go HET lo, nhu ban cu)
 input int    InpResetAfter  = 0;        // 0 = khong reset; N = bo gap lo sau N lenh thua lien tiep
 
@@ -84,6 +85,7 @@ string   g_bbName = "", g_rsiName = "";
 double   g_totalPnl = 0.0;      // tong lai/lo da dong cua EA (tinh tu lich su)
 int      g_nWin = 0, g_nLoss = 0;
 
+double   g_lotTab[];        // bang lot tu chinh (tu InpLotList)
 double   g_nextLot = 0.0;   // lot lenh ke (che do nhan he so); 0 = lot goc
 string   gvNext;
 double   g_cum = 0.0;      // lo tich luy tu lan thang cuoi (so duong, USD)
@@ -105,6 +107,7 @@ string   gvWorst;
 
 void RecordClose(const ulong deal, const double pnl);   // khai bao truoc
 void UpdatePanel();
+void ParseLotList();
 void DoAfterRecovery(const int lossRun, const double cumBefore, const double pnl);
 
 //+------------------------------------------------------------------+
@@ -129,6 +132,7 @@ int OnInit()
    if(InpClearHalt) GlobalVariableDel(gvHalt);
    g_halt = GlobalVariableCheck(gvHalt) && GlobalVariableGet(gvHalt) > 0;
    if(g_halt) Print("EA dang o trang thai DA DUNG (da go lo xong). Dat InpClearHalt=true de chay lai.");
+   ParseLotList();
    gvNext   = StringFormat("RECOV_%I64d_nextlot", InpMagic);
    g_nextLot = GlobalVariableCheck(gvNext) ? GlobalVariableGet(gvNext) : 0.0;
    gvWorst  = StringFormat("RECOV_%I64d_worstfloat", InpMagic);
@@ -155,6 +159,37 @@ double MultLot(const double prevLot)
    double v = MathCeil(prevLot * InpLotMultiplier / step - 1e-9) * step;
    if(v < prevLot + step) v = prevLot + step;
    return NormalizeDouble(v, 2);
+  }
+
+// Lot theo bang tu chinh: idx = so lenh thua lien tiep truoc do (0 = lenh dau)
+double ListLot(const int idx)
+  {
+   int n = ArraySize(g_lotTab);
+   if(n == 0) return InpBaseLot;
+   return g_lotTab[MathMin(MathMax(idx, 0), n - 1)];
+  }
+
+// Doc InpLotList, vi du "0.01,0.02,0.03": lam tron theo buoc lot, bo gia tri <= 0
+void ParseLotList()
+  {
+   ArrayResize(g_lotTab, 0);
+   string t = InpLotList; StringTrimLeft(t); StringTrimRight(t);
+   if(t == "") return;
+   string parts[];
+   int n = StringSplit(t, ',', parts);
+   double step = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_STEP), minL = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MIN), maxL = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MAX);
+   if(step <= 0) step = 0.01;
+   for(int i = 0; i < n; i++)
+     {
+      StringTrimLeft(parts[i]); StringTrimRight(parts[i]);
+      double v = StringToDouble(parts[i]);
+      if(v <= 0) { PrintFormat("InpLotList: bo qua gia tri khong hop le '%s'", parts[i]); continue; }
+      v = MathMin(MathMax(MathRound(v / step) * step, minL), maxL);
+      int k = ArraySize(g_lotTab); ArrayResize(g_lotTab, k + 1); g_lotTab[k] = NormalizeDouble(v, 2);
+     }
+   string out = "";
+   for(int i = 0; i < ArraySize(g_lotTab); i++) out += (i ? " -> " : "") + DoubleToString(g_lotTab[i], 2);
+   PrintFormat("Bang lot tu chinh (%d buoc, het bang giu lot cuoi): %s", ArraySize(g_lotTab), out);
   }
 
 //+------------------------------------------------------------------+
@@ -238,6 +273,7 @@ double CalcLots(const bool isBuy)
       if(InpLotMultiplier > 0) lots = MathMax(g_nextLot, InpBaseLot);
       else lots = MathCeil((g_cum + InpBaseLot * winPerLot) / winPerLot / step) * step;
      }
+   if(ArraySize(g_lotTab) > 0) lots = ListLot(g_cum > 0 ? g_streak : 0);   // bang lot tu chinh uu tien
    lots = MathMax(lots, minL);
    if(lots > maxL) lots = MathFloor(maxL / step) * step;   // chi bi chan boi tran broker/tran nguoi dung
    // kiem tra ky quy
@@ -393,7 +429,8 @@ int SurviveLosses(double &lastLot, string &why)
    for(int n = 0; n < 500; n++)
      {
       double lots;
-      if(InpLotMultiplier > 0) lots = (cum > 0 || n > 0) ? (n == 0 ? MathMax(g_nextLot, InpBaseLot) : MultLot(lastLot)) : InpBaseLot;
+      if(ArraySize(g_lotTab) > 0) lots = ListLot((g_cum > 0 ? g_streak : 0) + n);
+      else if(InpLotMultiplier > 0) lots = (cum > 0 || n > 0) ? (n == 0 ? MathMax(g_nextLot, InpBaseLot) : MultLot(lastLot)) : InpBaseLot;
       else lots = (cum > 0) ? MathCeil((cum + InpBaseLot * winPerLot) / winPerLot / step) * step : InpBaseLot;
       lots = MathMax(MathMin(lots, MathFloor(maxL / step) * step), minL);
       double m;
@@ -453,7 +490,8 @@ void UpdatePanel()
    else if(rsi[0] >= InpRsiHigh && pb >= InpPbHigh) { st = "QUA MUA - cho SELL"; stc = InpSellColor; }
    double winPerLot = PerLot(InpTpUsd);
    double nextLot = InpBaseLot;
-   if(g_cum > 0) nextLot = (InpLotMultiplier > 0) ? MathMax(g_nextLot, InpBaseLot) : ((winPerLot > 0) ? MathCeil((g_cum + InpBaseLot * winPerLot) / winPerLot / 0.01) * 0.01 : InpBaseLot);
+   if(ArraySize(g_lotTab) > 0) nextLot = ListLot(g_cum > 0 ? g_streak : 0);
+   else if(g_cum > 0) nextLot = (InpLotMultiplier > 0) ? MathMax(g_nextLot, InpBaseLot) : ((winPerLot > 0) ? MathCeil((g_cum + InpBaseLot * winPerLot) / winPerLot / 0.01) * 0.01 : InpBaseLot);
    int rows = 10;
    string bg = PFX + "BG";
    int rowH = InpPanelFont * 2 + 2, W = InpPanelFont * 36, H = rows * rowH + 20;
