@@ -23,10 +23,11 @@ RL, RH, PL, PH = (float(os.environ.get(k, v)) for k, v in (('RSI_LO', 20), ('RSI
 buyc = (r <= RL) & (pb <= PL); selc = (r >= RH) & (pb >= PH)
 buy = buyc & ~np.roll(buyc, 1); sel = selc & ~np.roll(selc, 1)
 REENTRY = os.environ.get('REENTRY', '0') == '1'
+MULT = float(os.environ.get('MULT', 0))   # >0: lot ke = lot vua thua x MULT (khong go het lo); 0 = go het lo
 cost_oz = SPREAD + SLIP                       # tong chi phi/oz moi lenh
 def run(max_lot=None, reset_after=0, start=None, end=None):
     eq = CAPITAL; peak = eq; cum = 0.0; streak = 0; max_lot_used = BASE; max_streak = 0; blocks = 0; maxdd = 0; trades = wins = 0
-    i = 1; ruin = None; yearly = {}; minlot_eq = eq
+    prev_lot = BASE; i = 1; ruin = None; yearly = {}; minlot_eq = eq
     lo_i = 30 if start is None else int(np.searchsorted(idx, start)); hi_i = n - 2 if end is None else int(np.searchsorted(idx, end))
     i = lo_i
     while i < hi_i:
@@ -34,7 +35,9 @@ def run(max_lot=None, reset_after=0, start=None, end=None):
         if not (buy[i] or sel[i] or zb or zs): i += 1; continue
         dr = 1 if (buy[i] or zb) else -1; ent = o[i + 1]
         win_per_lot = 100 * (TP - SPREAD)
-        lots = BASE if cum <= 0 else math.ceil((cum + BASE * win_per_lot) / win_per_lot / STEP - 1e-9) * STEP
+        if cum <= 0: lots = BASE
+        elif MULT > 0: lots = max(math.ceil(prev_lot * MULT / STEP - 1e-9) * STEP, prev_lot + STEP)
+        else: lots = math.ceil((cum + BASE * win_per_lot) / win_per_lot / STEP - 1e-9) * STEP
         if max_lot: lots = min(lots, max_lot)
         if lots * 100 * ent / LEV > 0.9 * (eq): blocks += 1; cum = 0; streak = 0; lots = BASE
         if lots * 100 * ent / LEV > eq: ruin = idx[i]; break
@@ -46,7 +49,7 @@ def run(max_lot=None, reset_after=0, start=None, end=None):
             j += 1
         if res is None: i = j; continue
         pnl_oz = (TP if res else -SL) - cost_oz       # chi phi tru ca 2 truong hop
-        pnl = lots * 100 * pnl_oz; eq += pnl; trades += 1; max_lot_used = max(max_lot_used, lots)
+        prev_lot = lots; pnl = lots * 100 * pnl_oz; eq += pnl; trades += 1; max_lot_used = max(max_lot_used, lots)
         yr = idx[j].year; yearly[yr] = yearly.get(yr, 0) + pnl
         if pnl > 0: wins += 1; cum = 0; streak = 0
         else:
@@ -59,7 +62,7 @@ def run(max_lot=None, reset_after=0, start=None, end=None):
 def show(tag, s):
     ru = f"CHAY {str(s['ruin'])[:10]}" if s['ruin'] is not None else "song sot"
     print(f"{tag:<34} lenh {s['trades']:>4} | thang {s['win']:4.1f}% | von cuoi ${s['eq']:>10,.0f} ({100*(s['eq']/CAPITAL-1):+6.1f}%) | maxDD {s['maxdd']:5.1f}% | lot max {s['max_lot']:6.2f} | chuoi thua max {s['max_streak']:>2} | reset ky quy {s['blocks']} | {ru}")
-print(f"Nguong: RSI {RL:g}/{RH:g}, %B {PL:g}/{PH:g}, re-entry={REENTRY}")
+print(f"He so lot: {'go het lo' if MULT==0 else 'x'+str(MULT)}"); print(f"Nguong: RSI {RL:g}/{RH:g}, %B {PL:g}/{PH:g}, re-entry={REENTRY}")
 print(f"Chi phi: spread ${SPREAD} + truot ${SLIP} = ${cost_oz}/oz/lenh. Von ${CAPITAL:,.0f}")
 for name, kw in (("Co dinh 0.01 (doi chung)", dict(max_lot=BASE)), ("EA: khong tran lot", {}), ("EA: tran 5 lot", dict(max_lot=5)),
                  ("EA: tran 1 lot", dict(max_lot=1)), ("EA: reset sau 8 thua", dict(reset_after=8))):
