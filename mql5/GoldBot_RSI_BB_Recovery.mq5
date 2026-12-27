@@ -133,6 +133,7 @@ int OnInit()
    g_halt = GlobalVariableCheck(gvHalt) && GlobalVariableGet(gvHalt) > 0;
    if(g_halt) Print("EA dang o trang thai DA DUNG (da go lo xong). Dat InpClearHalt=true de chay lai.");
    ParseLotList();
+   PrintFormat("CHE DO LOT: %s", ArraySize(g_lotTab) > 0 ? "BANG LOT TU CHINH - 1 lenh thang KHONG chac go het lo" : (InpLotMultiplier > 0 ? StringFormat("NHAN x%.2f - 1 lenh thang KHONG go het lo", InpLotMultiplier) : "GO HET LO - 1 lenh thang go het lo + 1 lenh lot goc"));
    gvNext   = StringFormat("RECOV_%I64d_nextlot", InpMagic);
    g_nextLot = GlobalVariableCheck(gvNext) ? GlobalVariableGet(gvNext) : 0.0;
    gvWorst  = StringFormat("RECOV_%I64d_worstfloat", InpMagic);
@@ -521,7 +522,8 @@ void UpdatePanel()
    PanelRow(7, StringFormat("Dang mo: %s  %s$%.2f", g_openDesc, g_openFloat >= 0 ? "+" : "-", MathAbs(g_openFloat)), g_openDesc == "Khong co lenh mo" ? clrSilver : fc);
    if(g_openDesc == "Khong co lenh mo" && g_cum > 0 && InpEnabled && !g_halt)
       PanelRow(7, StringFormat("DANG GO LO $%.2f - cho %s", g_cum, InpRecoveryReentry ? "RSI vao vung" : "nen tin hieu moi"), clrOrange);
-   PanelRow(8, StringFormat("Lot ke tiep: %.2f   Lo tich luy: $%.2f", nextLot, g_cum), clrSilver);
+   string lotMode = ArraySize(g_lotTab) > 0 ? "BANG LOT TU CHINH (KHONG go het lo)" : (InpLotMultiplier > 0 ? StringFormat("NHAN x%.2f (KHONG go het lo)", InpLotMultiplier) : "GO HET LO");
+   PanelRow(8, StringFormat("Lot ke tiep: %.2f  | %s", nextLot, lotMode), InpLotMultiplier > 0 || ArraySize(g_lotTab) > 0 ? clrOrange : clrSilver);
    double lastLot; string why; int sv = SurviveLosses(lastLot, why);
    PanelRow(9, StringFormat("VON CON CHIU DUOC: %d lenh thua nua (lot cuoi %.2f, %s)", sv, lastLot, why), sv < 8 ? clrOrangeRed : (sv < 11 ? clrOrange : InpBuyColor));
    ChartRedraw();
