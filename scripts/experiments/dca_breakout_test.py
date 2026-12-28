@@ -78,3 +78,29 @@ for st in (1.0, 2.0, 3.0):
 print("\nDa nhoi thi cat het khi ca ro lai >= X USD (buoc 1 gia, co loc):")
 for m in (0.0, 0.5, 1.0, 2.0):
     print(f"  X={m:g}: {run(True, blocked(3, 10), step=1.0, money=m)}")
+
+# --- DCA KHONG SL: theo doi equity (ca lo treo), chay khi equity <= 0 (chua tinh stop-out cua san) ---
+def run_nosl(capital, money=1.0, step=1.0, adds=3, mult=1.5, tp=3.0, block=None):
+    eq = capital; i = 30; cyc = 0; worst = 0.0; longest = 0
+    while i < n - 2:
+        if not (buy[i] or sel[i]) or (block is not None and block[i]): i += 1; continue
+        dr = 1 if buy[i] else -1; j = i + 1; first = o[j]; fills = [(first, 0.01)]
+        while j < n:
+            adverse = l[j] if dr == 1 else h[j]; added = False
+            while len(fills) <= adds and (block is None or not block[j - 1]):
+                lvl = first - dr * step * len(fills)
+                if dr * (adverse - lvl) > 0: break
+                fills.append((lvl, math.ceil(fills[-1][1] * mult / STEP - 1e-9) * STEP)); added = True
+            vol = sum(x for _, x in fills); avg = sum(p * x for p, x in fills) / vol
+            fl = sum((dr * (adverse - p) - COST) * x * 100 for p, x in fills); worst = min(worst, fl)
+            if eq + fl <= 0: return f"CHAY ngay {d.index[j].date()} sau {cyc} chu ky | lo treo ${fl:,.0f}"
+            tgt = avg + dr * (min(tp, money / (vol * 100) + COST) if money and len(fills) > 1 else tp)
+            if dr * ((c[j] if added else (h[j] if dr == 1 else l[j])) - tgt) >= 0: break
+            j += 1
+        longest = max(longest, j - i)
+        if j >= n: return f"ro cuoi van treo | von ${eq:,.0f} | lo treo sau nhat ${worst:,.0f}"
+        eq += sum((dr * (tgt - p) - COST) * x * 100 for p, x in fills); cyc += 1; i = j + 1
+    return f"song sot | chu ky {cyc} | von cuoi ${eq:,.0f} | lo treo sau nhat ${worst:,.0f} | treo lau nhat {longest*5/1440:.0f} ngay"
+print("\nDCA KHONG SL (buoc 1 gia, nhoi 3, cat khi lai $1, co loc pha gia):")
+for cap in (500, 1000, 5000, 10000, 100000):
+    print(f"  von ${cap:>7,}: {run_nosl(cap, block=blocked(3, 10))}")

@@ -62,6 +62,7 @@ input int    InpDcaMaxAdds   = 3;       // so lenh nhoi toi da (khong tinh lenh 
 input double InpDcaLotMult   = 1.5;     // lot lenh nhoi = lot lenh truoc x he so (1 = bang nhau)
 input double InpDcaTpGia     = 3.0;     // chot ca ro khi GIA vuot gia trung binh bao nhieu GIA
 input double InpDcaProfitUsd = 1.0;     // DA NHOI roi: CAT TOAN BO lenh khi tong ca ro duong >= so USD nay (0 = tat, chi dung TP gia)
+input bool   InpDcaUseSL     = false;   // false = DCA KHONG co SL (lo KHONG gioi han, co the CHAY tai khoan)
 input double InpDcaStopGia   = 5.0;     // SL CUNG cho ca ro: cach muc nhoi cuoi cung bao nhieu GIA
 input bool   InpDcaUseRecovery = false; // lot lenh DAU cua ro lay theo cong thuc go lo (NGUY HIEM: chong 2 lop tang lot)
 
@@ -516,10 +517,10 @@ void ManageDca()
    if(InpDcaProfitUsd > 0 && cnt >= 2 && PerLot(1.0) > 0)      // da nhoi: chi can ca ro lai 1 chut la cat het
       tpDist = MathMin(tpDist, InpDcaProfitUsd / (vol * PerLot(1.0)));
    double tp = NormalizeDouble(pv / vol + dir * tpDist, digits);
-   double sl = NormalizeDouble(first - dir * (DcaDist(InpDcaMaxAdds) + InpDcaStopGia), digits);
+   double sl = InpDcaUseSL ? NormalizeDouble(first - dir * (DcaDist(InpDcaMaxAdds) + InpDcaStopGia), digits) : 0.0;
    double px = isBuy ? bid : ask;
    bool enough = InpDcaProfitUsd > 0 && cnt >= 2 && g_openFloat >= InpDcaProfitUsd;   // g_openFloat = tong lai/lo ca ro (TrackFloat)
-   if(enough || dir * (px - tp) >= 0 || dir * (px - sl) <= 0) { CloseBasket(); return; }
+   if(enough || dir * (px - tp) >= 0 || (sl > 0 && dir * (px - sl) <= 0)) { CloseBasket(); return; }
    static uint lastMod = 0;
    if(GetTickCount() - lastMod > 500 || MQLInfoInteger(MQL_TESTER))
      {
@@ -782,8 +783,17 @@ void UpdatePanel()
      {
       double vol, maxLoss; DcaPlan(InpBaseLot, vol, maxLoss);
       PanelRow(8, StringFormat("DCA: nguoc %.1f gia thi nhoi (toi da %d), lot x%.2f, TP TB+%.1f gia", InpDcaStepGia, InpDcaMaxAdds, InpDcaLotMult, InpDcaTpGia), clrAqua);
-      int sv = maxLoss > 0 ? (int)(AccountInfoDouble(ACCOUNT_EQUITY) / maxLoss) : 0;
-      PanelRow(9, StringFormat("1 RO THUA TOI DA ~$%.0f (tong %.2f lot) | von chiu ~%d ro", maxLoss, vol, sv), sv < 8 ? clrOrangeRed : (sv < 20 ? clrOrange : InpBuyColor));
+      if(InpDcaUseSL)
+        {
+         int sv = maxLoss > 0 ? (int)(AccountInfoDouble(ACCOUNT_EQUITY) / maxLoss) : 0;
+         PanelRow(9, StringFormat("1 RO THUA TOI DA ~$%.0f (tong %.2f lot) | von chiu ~%d ro", maxLoss, vol, sv), sv < 8 ? clrOrangeRed : (sv < 20 ? clrOrange : InpBuyColor));
+        }
+      else
+        {
+         double perGia = vol * PerLot(1.0);   // USD lo them cho moi 1 gia di nguoc khi da nhoi du
+         double room = perGia > 0 ? AccountInfoDouble(ACCOUNT_EQUITY) / perGia : 0;
+         PanelRow(9, StringFormat("KHONG SL! nhoi du %.2f lot: von chiu them ~%.0f gia nguoc", vol, room), clrRed);
+        }
      }
    else
      {
@@ -842,16 +852,17 @@ void OnTick()
    double sld = MathMax(g_dca ? DcaDist(InpDcaMaxAdds) + InpDcaStopGia : InpSlUsd, minStop);
    double tpd = MathMax(g_dca ? InpDcaTpGia : InpTpUsd, minStop);
    int digits = (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS);
+   bool noSL = g_dca && !InpDcaUseSL;
    if(buy)
      {
       double px = SymbolInfoDouble(_Symbol, SYMBOL_ASK);
-      if(!trade.Buy(lots, _Symbol, px, NormalizeDouble(px - sld, digits), NormalizeDouble(px + tpd, digits), "RECOV"))
+      if(!trade.Buy(lots, _Symbol, px, noSL ? 0.0 : NormalizeDouble(px - sld, digits), NormalizeDouble(px + tpd, digits), "RECOV"))
          PrintFormat("Buy loi %d %s", trade.ResultRetcode(), trade.ResultRetcodeDescription());
      }
    else
      {
       double px = SymbolInfoDouble(_Symbol, SYMBOL_BID);
-      if(!trade.Sell(lots, _Symbol, px, NormalizeDouble(px + sld, digits), NormalizeDouble(px - tpd, digits), "RECOV"))
+      if(!trade.Sell(lots, _Symbol, px, noSL ? 0.0 : NormalizeDouble(px + sld, digits), NormalizeDouble(px - tpd, digits), "RECOV"))
          PrintFormat("Sell loi %d %s", trade.ResultRetcode(), trade.ResultRetcodeDescription());
      }
    PrintFormat("Mo %s %.2f lot (cum=%.2f, streak=%d)", buy ? "BUY" : "SELL", lots, g_cum, g_streak);

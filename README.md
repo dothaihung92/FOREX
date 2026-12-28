@@ -2559,6 +2559,6 @@ SL 2 ATR dương ở cả hai giai đoạn (PF 1,15 trên 2020-22 và 1,10 trên
 
 ## GoldBot_RSI_BB_Recovery: DCA và bộ lọc phá giá
 
-- `InpUseDCA` (mặc định bật, cần tài khoản hedging): nhồi theo `InpDcaStepGia`, `InpDcaMaxAdds`, `InpDcaLotMult`; chốt cả rổ ở giá trung bình + `InpDcaTpGia`; SL cứng cách mức nhồi cuối `InpDcaStopGia`. Khi đã nhồi, cắt toàn bộ lệnh ngay khi tổng rổ lãi ≥ `InpDcaProfitUsd`.
+- `InpUseDCA` (mặc định bật, cần tài khoản hedging): nhồi theo `InpDcaStepGia`, `InpDcaMaxAdds`, `InpDcaLotMult`; chốt cả rổ ở giá trung bình + `InpDcaTpGia`; SL cứng cách mức nhồi cuối `InpDcaStopGia`. `InpDcaUseSL=false` (mặc định): rổ DCA KHÔNG có SL, lỗ không giới hạn. Khi đã nhồi, cắt toàn bộ lệnh ngay khi tổng rổ lãi ≥ `InpDcaProfitUsd`.
 - `InpBreakFilter`: chấm 4 dấu hiệu (nến sốc, ATR bùng nổ, ADX mạnh, phá khung N nến); đủ `InpBrMinScore` thì ngừng vào lệnh và ngừng nhồi trong `InpBrCooldown` nến.
 - Backtest M5 2020-2025 (`scripts/experiments/dca_breakout_test.py`, lot gốc 0.01, chi phí $0.35/oz): không DCA -$332, thêm lọc +$2; DCA -$1,469, DCA + lọc -$770. DCA cho kết quả tệ hơn không DCA.
