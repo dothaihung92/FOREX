@@ -56,12 +56,12 @@ input bool   InpRecoveryReentry = true;   // dang go lo: vao lenh tiep khi RSI/%
 
 input group "=== DCA (nhoi them lenh khi gia di nguoc) ==="
 input bool   InpUseDCA       = true;    // bat DCA (chi chay tren tai khoan HEDGING)
-input double InpDcaStepUsd   = 3.0;     // gia di nguoc them bao nhieu USD thi nhoi 1 lenh
+input double InpDcaStepGia   = 1.0;     // GIA di nguoc bao nhieu GIA thi nhoi (vd 1 = BUY 4000.00, nhoi tai 3999.00, 3998.00...)
 input double InpDcaStepMult  = 1.0;     // gian khoang cach: buoc sau = buoc truoc x he so (1 = deu)
 input int    InpDcaMaxAdds   = 3;       // so lenh nhoi toi da (khong tinh lenh dau)
 input double InpDcaLotMult   = 1.5;     // lot lenh nhoi = lot lenh truoc x he so (1 = bang nhau)
-input double InpDcaTpUsd     = 3.0;     // chot ca ro khi gia vuot GIA TRUNG BINH bao nhieu USD
-input double InpDcaStopUsd   = 5.0;     // SL CUNG cho ca ro: cach muc nhoi cuoi cung bao nhieu USD
+input double InpDcaTpGia     = 3.0;     // chot ca ro khi GIA vuot gia trung binh bao nhieu GIA
+input double InpDcaStopGia   = 5.0;     // SL CUNG cho ca ro: cach muc nhoi cuoi cung bao nhieu GIA
 input bool   InpDcaUseRecovery = false; // lot lenh DAU cua ro lay theo cong thuc go lo (NGUY HIEM: chong 2 lop tang lot)
 
 input group "=== Du bao pha gia manh -> ngung vao lenh ==="
@@ -177,7 +177,7 @@ int OnInit()
    g_dca = InpUseDCA;
    if(g_dca && (ENUM_ACCOUNT_MARGIN_MODE)AccountInfoInteger(ACCOUNT_MARGIN_MODE) != ACCOUNT_MARGIN_MODE_RETAIL_HEDGING)
      { Print("DCA can tai khoan HEDGING -> TAT DCA"); g_dca = false; }
-   if(g_dca && (InpDcaStepUsd <= 0 || InpDcaTpUsd <= 0 || InpDcaStopUsd <= 0 || InpDcaLotMult <= 0 || InpDcaStepMult <= 0 || InpDcaMaxAdds < 0))
+   if(g_dca && (InpDcaStepGia <= 0 || InpDcaTpGia <= 0 || InpDcaStopGia <= 0 || InpDcaLotMult <= 0 || InpDcaStepMult <= 0 || InpDcaMaxAdds < 0))
       return INIT_PARAMETERS_INCORRECT;
    if(InpBreakFilter)
      {
@@ -451,7 +451,7 @@ void UpdateBreakout()
 // khoang cach tu lenh dau den muc nhoi thu k (k = 1..MaxAdds)
 double DcaDist(const int k)
   {
-   double d = 0, st = InpDcaStepUsd;
+   double d = 0, st = InpDcaStepGia;
    for(int i = 0; i < k; i++) { d += st; st *= InpDcaStepMult; }
    return d;
   }
@@ -468,7 +468,7 @@ double DcaNextLot(const double prev)
 // Tong lot va lo toi da (USD) cua 1 ro neu nhoi du va cham SL cung
 void DcaPlan(const double firstLot, double &vol, double &maxLoss)
   {
-   double lot = firstLot, stopDist = DcaDist(InpDcaMaxAdds) + InpDcaStopUsd;
+   double lot = firstLot, stopDist = DcaDist(InpDcaMaxAdds) + InpDcaStopGia;
    vol = 0; maxLoss = 0;
    for(int k = 0; k <= InpDcaMaxAdds; k++)
      {
@@ -511,8 +511,8 @@ void ManageDca()
    if(InpBreakFilter && InpBrCloseAll && g_brOn && g_brDir == -dir) { Print("Pha gia nguoc huong -> CAT CA RO"); CloseBasket(); return; }
 
    // TP chung theo gia trung binh, SL cung tinh tu lenh dau
-   double tp = NormalizeDouble(pv / vol + dir * InpDcaTpUsd, digits);
-   double sl = NormalizeDouble(first - dir * (DcaDist(InpDcaMaxAdds) + InpDcaStopUsd), digits);
+   double tp = NormalizeDouble(pv / vol + dir * InpDcaTpGia, digits);
+   double sl = NormalizeDouble(first - dir * (DcaDist(InpDcaMaxAdds) + InpDcaStopGia), digits);
    double px = isBuy ? bid : ask;
    if(dir * (px - tp) >= 0 || dir * (px - sl) <= 0) { CloseBasket(); return; }
    static uint lastMod = 0;
@@ -542,7 +542,7 @@ void ManageDca()
    if(!OrderCalcMargin(isBuy ? ORDER_TYPE_BUY : ORDER_TYPE_SELL, _Symbol, lot, entry, margin) || margin > AccountInfoDouble(ACCOUNT_MARGIN_FREE) * InpMarginUsePct / 100.0)
      { static datetime warned = 0; if(warned != g_lastBar) { warned = g_lastBar; PrintFormat("DCA: khong du ky quy cho %.2f lot", lot); } return; }
    bool ok = isBuy ? trade.Buy(lot, _Symbol, ask, sl, 0, "DCA") : trade.Sell(lot, _Symbol, bid, sl, 0, "DCA");
-   if(ok) PrintFormat("DCA lan %d: %s %.2f lot @ %.2f", cnt, isBuy ? "BUY" : "SELL", lot, entry);
+   if(ok) PrintFormat("DCA lan %d: %s %.2f lot @ %.2f (cach lenh dau %.2f gia)", cnt, isBuy ? "BUY" : "SELL", lot, entry, MathAbs(entry - first));
    else PrintFormat("DCA loi %d %s", trade.ResultRetcode(), trade.ResultRetcodeDescription());
   }
 
@@ -776,7 +776,7 @@ void UpdatePanel()
    if(!useRec)
      {
       double vol, maxLoss; DcaPlan(InpBaseLot, vol, maxLoss);
-      PanelRow(8, StringFormat("DCA: buoc $%.1f x %d lan, lot x%.2f, TP TB+$%.1f", InpDcaStepUsd, InpDcaMaxAdds, InpDcaLotMult, InpDcaTpUsd), clrAqua);
+      PanelRow(8, StringFormat("DCA: nguoc %.1f gia thi nhoi (toi da %d), lot x%.2f, TP TB+%.1f gia", InpDcaStepGia, InpDcaMaxAdds, InpDcaLotMult, InpDcaTpGia), clrAqua);
       int sv = maxLoss > 0 ? (int)(AccountInfoDouble(ACCOUNT_EQUITY) / maxLoss) : 0;
       PanelRow(9, StringFormat("1 RO THUA TOI DA ~$%.0f (tong %.2f lot) | von chiu ~%d ro", maxLoss, vol, sv), sv < 8 ? clrOrangeRed : (sv < 20 ? clrOrange : InpBuyColor));
      }
@@ -834,8 +834,8 @@ void OnTick()
    double lots = CalcLots(buy);
    if(lots <= 0) return;
    double minStop = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL) * _Point;
-   double sld = MathMax(g_dca ? DcaDist(InpDcaMaxAdds) + InpDcaStopUsd : InpSlUsd, minStop);
-   double tpd = MathMax(g_dca ? InpDcaTpUsd : InpTpUsd, minStop);
+   double sld = MathMax(g_dca ? DcaDist(InpDcaMaxAdds) + InpDcaStopGia : InpSlUsd, minStop);
+   double tpd = MathMax(g_dca ? InpDcaTpGia : InpTpUsd, minStop);
    int digits = (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS);
    if(buy)
      {

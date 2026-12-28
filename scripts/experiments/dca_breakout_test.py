@@ -69,3 +69,7 @@ for ms, cool in ((2, 3), (3, 5), (3, 10), (3, 15), (4, 10)):
     print(f"  >={ms} dau hieu, nghi {cool:2d} nen | chan {100*blk.mean():4.1f}% nen")
     print(f"     khong DCA: {run(False, blk)}")
     print(f"     DCA      : {run(True, blk)}")
+
+print("\nBuoc nhoi theo gia (co loc pha gia mac dinh 3 dau hieu, nghi 10):")
+for st in (1.0, 2.0, 3.0):
+    print(f"  buoc {st:g} gia: {run(True, blocked(3, 10), step=st)}")
