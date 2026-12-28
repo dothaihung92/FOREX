@@ -2556,3 +2556,9 @@ SL 2 ATR dương ở cả hai giai đoạn (PF 1,15 trên 2020-22 và 1,10 trên
 
 ## Backtest tren TradingView
 `pine/gold_rsi_bb_recovery_strategy.pine`: strategy Pine v5 cung logic voi EA RSI+BB Recovery (lot gap lo, TP/SL $, nguong RSI/%B, tran lot, reset). Dan vao Pine Editor -> Add to chart tren XAUUSD M5 -> tab "Strategy Tester". Chua bien dich/kiem thu tren TradingView that.
+
+## GoldBot_RSI_BB_Recovery: DCA và bộ lọc phá giá
+
+- `InpUseDCA` (mặc định bật, cần tài khoản hedging): nhồi theo `InpDcaStepUsd`, `InpDcaMaxAdds`, `InpDcaLotMult`; chốt cả rổ ở giá trung bình + `InpDcaTpUsd`; SL cứng cách mức nhồi cuối `InpDcaStopUsd`.
+- `InpBreakFilter`: chấm 4 dấu hiệu (nến sốc, ATR bùng nổ, ADX mạnh, phá khung N nến); đủ `InpBrMinScore` thì ngừng vào lệnh và ngừng nhồi trong `InpBrCooldown` nến.
+- Backtest M5 2020-2025 (`scripts/experiments/dca_breakout_test.py`, lot gốc 0.01, chi phí $0.35/oz): không DCA -$332, thêm lọc +$2; DCA -$1,469, DCA + lọc -$770. DCA cho kết quả tệ hơn không DCA.
