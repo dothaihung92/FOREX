@@ -156,7 +156,6 @@ int OnInit()
    hRSI = iRSI(_Symbol, g_tf, InpRsiPeriod, PRICE_CLOSE);
    hBB  = iBands(_Symbol, g_tf, InpBbPeriod, 0, InpBbDev, PRICE_CLOSE);
    if(hRSI == INVALID_HANDLE || hBB == INVALID_HANDLE) return INIT_FAILED;
-   if(InpTpUsd <= 0 || InpSlUsd <= 0 || InpBaseLot <= 0) return INIT_PARAMETERS_INCORRECT;
    trade.SetExpertMagicNumber(InpMagic);
    trade.SetDeviationInPoints(InpDeviation);
    gvCum    = StringFormat("RECOV_%I64d_cum", InpMagic);
@@ -179,8 +178,24 @@ int OnInit()
    g_dca = InpUseDCA;
    if(g_dca && (ENUM_ACCOUNT_MARGIN_MODE)AccountInfoInteger(ACCOUNT_MARGIN_MODE) != ACCOUNT_MARGIN_MODE_RETAIL_HEDGING)
      { Print("DCA can tai khoan HEDGING -> TAT DCA"); g_dca = false; }
-   if(g_dca && (InpDcaStepGia <= 0 || InpDcaTpGia <= 0 || InpDcaStopGia <= 0 || InpDcaLotMult <= 0 || InpDcaStepMult <= 0 || InpDcaMaxAdds < 0))
-      return INIT_PARAMETERS_INCORRECT;
+   // kiem tra Inputs: ghi ro o nao sai (tab Experts)
+   string bad = "";
+   if(InpBaseLot <= 0) bad += " InpBaseLot phai > 0;";
+   if(!g_dca)
+     {
+      if(InpTpUsd <= 0) bad += " InpTpUsd phai > 0;";
+      if(InpSlUsd <= 0) bad += " InpSlUsd phai > 0;";
+     }
+   else
+     {
+      if(InpDcaStepGia <= 0) bad += " InpDcaStepGia phai > 0;";
+      if(InpDcaStepMult <= 0) bad += " InpDcaStepMult phai > 0;";
+      if(InpDcaLotMult <= 0) bad += " InpDcaLotMult phai > 0;";
+      if(InpDcaTpGia <= 0) bad += " InpDcaTpGia phai > 0;";
+      if(InpDcaMaxAdds < 0) bad += " InpDcaMaxAdds phai >= 0;";
+      if(InpDcaUseSL && InpDcaStopGia <= 0) bad += " InpDcaStopGia phai > 0 (hoac dat InpDcaUseSL = false);";
+     }
+   if(bad != "") { Print("SAI INPUTS:", bad); Alert("GoldBot sai Inputs:", bad); return INIT_PARAMETERS_INCORRECT; }
    if(InpBreakFilter)
      {
       hATR14 = iATR(_Symbol, g_tf, 14); hATR100 = iATR(_Symbol, g_tf, 100); hADX = iADXWilder(_Symbol, g_tf, 14);
@@ -364,7 +379,7 @@ double CalcLots(const bool isBuy)
    double maxL = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MAX);
    if(InpMaxLots > 0) maxL = MathMin(maxL, InpMaxLots);
    double spread = (SymbolInfoDouble(_Symbol, SYMBOL_ASK) - SymbolInfoDouble(_Symbol, SYMBOL_BID));
-   double winPerLot = PerLot(InpTpUsd - spread);         // lai rong 1 lot khi chay TP
+   double winPerLot = PerLot((g_dca ? InpDcaTpGia : InpTpUsd) - spread);   // lai rong 1 lot khi chay TP
    if(winPerLot <= 0) return 0;
    double lots = InpBaseLot;
    bool useRec = !g_dca || InpDcaUseRecovery;
