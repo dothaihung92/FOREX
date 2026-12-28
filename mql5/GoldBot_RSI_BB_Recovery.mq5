@@ -61,6 +61,7 @@ input double InpDcaStepMult  = 1.0;     // gian khoang cach: buoc sau = buoc tru
 input int    InpDcaMaxAdds   = 3;       // so lenh nhoi toi da (khong tinh lenh dau)
 input double InpDcaLotMult   = 1.5;     // lot lenh nhoi = lot lenh truoc x he so (1 = bang nhau)
 input double InpDcaTpGia     = 3.0;     // chot ca ro khi GIA vuot gia trung binh bao nhieu GIA
+input double InpDcaProfitUsd = 1.0;     // DA NHOI roi: CAT TOAN BO lenh khi tong ca ro duong >= so USD nay (0 = tat, chi dung TP gia)
 input double InpDcaStopGia   = 5.0;     // SL CUNG cho ca ro: cach muc nhoi cuoi cung bao nhieu GIA
 input bool   InpDcaUseRecovery = false; // lot lenh DAU cua ro lay theo cong thuc go lo (NGUY HIEM: chong 2 lop tang lot)
 
@@ -511,10 +512,14 @@ void ManageDca()
    if(InpBreakFilter && InpBrCloseAll && g_brOn && g_brDir == -dir) { Print("Pha gia nguoc huong -> CAT CA RO"); CloseBasket(); return; }
 
    // TP chung theo gia trung binh, SL cung tinh tu lenh dau
-   double tp = NormalizeDouble(pv / vol + dir * InpDcaTpGia, digits);
+   double tpDist = InpDcaTpGia;
+   if(InpDcaProfitUsd > 0 && cnt >= 2 && PerLot(1.0) > 0)      // da nhoi: chi can ca ro lai 1 chut la cat het
+      tpDist = MathMin(tpDist, InpDcaProfitUsd / (vol * PerLot(1.0)));
+   double tp = NormalizeDouble(pv / vol + dir * tpDist, digits);
    double sl = NormalizeDouble(first - dir * (DcaDist(InpDcaMaxAdds) + InpDcaStopGia), digits);
    double px = isBuy ? bid : ask;
-   if(dir * (px - tp) >= 0 || dir * (px - sl) <= 0) { CloseBasket(); return; }
+   bool enough = InpDcaProfitUsd > 0 && cnt >= 2 && g_openFloat >= InpDcaProfitUsd;   // g_openFloat = tong lai/lo ca ro (TrackFloat)
+   if(enough || dir * (px - tp) >= 0 || dir * (px - sl) <= 0) { CloseBasket(); return; }
    static uint lastMod = 0;
    if(GetTickCount() - lastMod > 500 || MQLInfoInteger(MQL_TESTER))
      {

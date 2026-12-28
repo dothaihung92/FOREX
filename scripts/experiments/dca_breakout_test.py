@@ -28,7 +28,7 @@ score = c1.astype(int) + c2.astype(int) + c3.astype(int) + c4.astype(int)
 def blocked(min_score=2, cool=15):
     return (score >= min_score).astype(int).rolling(cool, min_periods=1).max().to_numpy() > 0
 
-def run(dca, block=None, adds=3, step=3.0, mult=1.5, tp=3.0, stop=5.0, a=30, b=None, plain=5.0):
+def run(dca, block=None, adds=3, step=3.0, mult=1.5, tp=3.0, stop=5.0, a=30, b=None, plain=5.0, money=0.0):
     b = b or n - 2
     pnl_all = []; i = a
     while i < b:
@@ -46,7 +46,8 @@ def run(dca, block=None, adds=3, step=3.0, mult=1.5, tp=3.0, stop=5.0, a=30, b=N
                 lot = math.ceil(fills[-1][1] * mult / STEP - 1e-9) * STEP
                 fills.append((lvl, lot)); added = True
             vol = sum(x for _, x in fills); avg = sum(p * x for p, x in fills) / vol
-            tgt = avg + dr * (tp if dca else plain)
+            if dca and money and len(fills) > 1: tgt = avg + dr * min(tp, money / (vol * 100) + COST)
+            else: tgt = avg + dr * (tp if dca else plain)
             if dr * (adverse - sl) <= 0: res = sl; break
             best = c[j] if added else (h[j] if dr == 1 else l[j])
             if dr * (best - tgt) >= 0: res = tgt; break
@@ -73,3 +74,7 @@ for ms, cool in ((2, 3), (3, 5), (3, 10), (3, 15), (4, 10)):
 print("\nBuoc nhoi theo gia (co loc pha gia mac dinh 3 dau hieu, nghi 10):")
 for st in (1.0, 2.0, 3.0):
     print(f"  buoc {st:g} gia: {run(True, blocked(3, 10), step=st)}")
+
+print("\nDa nhoi thi cat het khi ca ro lai >= X USD (buoc 1 gia, co loc):")
+for m in (0.0, 0.5, 1.0, 2.0):
+    print(f"  X={m:g}: {run(True, blocked(3, 10), step=1.0, money=m)}")
