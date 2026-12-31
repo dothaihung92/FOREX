@@ -2562,3 +2562,7 @@ SL 2 ATR dương ở cả hai giai đoạn (PF 1,15 trên 2020-22 và 1,10 trên
 - `InpUseDCA` (mặc định bật, cần tài khoản hedging): nhồi theo `InpDcaStepGia`, `InpDcaMaxAdds`, `InpDcaLotMult`; chốt cả rổ ở giá trung bình + `InpDcaTpGia`; SL cứng cách mức nhồi cuối `InpDcaStopGia`. `InpDcaUseSL=false` (mặc định): rổ DCA KHÔNG có SL, lỗ không giới hạn. Khi đã nhồi, cắt toàn bộ lệnh ngay khi tổng rổ lãi ≥ `InpDcaProfitUsd`.
 - `InpBreakFilter`: chấm 4 dấu hiệu (nến sốc, ATR bùng nổ, ADX mạnh, phá khung N nến); đủ `InpBrMinScore` thì ngừng vào lệnh và ngừng nhồi trong `InpBrCooldown` nến.
 - Backtest M5 2020-2025 (`scripts/experiments/dca_breakout_test.py`, lot gốc 0.01, chi phí $0.35/oz): không DCA -$332, thêm lọc +$2; DCA -$1,469, DCA + lọc -$770. DCA cho kết quả tệ hơn không DCA.
+
+## GoldBot_Straddle_Trail (XAUUSD M1)
+
+`mql5/GoldBot_Straddle_Trail.mq5`: BUY STOP + SELL STOP cách giá 1.0, SL 1.0, trailing sát (bắt đầu 0.25, cách 0.20), lot cố định 0.01. Thông số đo từ video người dùng gửi. Chưa biên dịch, chưa backtest (cần dữ liệu tick).
