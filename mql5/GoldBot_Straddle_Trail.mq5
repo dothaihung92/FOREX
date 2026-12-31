@@ -21,6 +21,7 @@ input group "=== Doi SL (trailing, GIA) ==="
 input double InpTrailStartGia = 0.25;  // lai bao nhieu GIA thi bat dau doi SL
 input double InpTrailDistGia  = 0.20;  // SL cach gia hien tai bao nhieu GIA
 input double InpTrailStepGia  = 0.02;  // chi doi khi SL tot them it nhat bay nhieu
+input double InpLockGia       = 0.12;  // chi doi SL khi khoa duoc it nhat bay nhieu GIA lai (du tra commission; 0.11 USD/0.01 lot = 0.11 gia; 0 = tat)
 
 input group "=== An toan ==="
 input bool   InpEnabled        = true;
@@ -86,6 +87,7 @@ void LoadStats()
    g_day = 0; g_total = 0; g_win = 0; g_loss = 0; g_lossRun = 0; g_maxLossRun = 0;
    if(!HistorySelect(0, TimeCurrent() + 60)) return;
    datetime lastLossTime = 0;
+   long ids[]; double inCost[];          // vi the chua dong: id + commission luc vao
    for(int i = 0; i < HistoryDealsTotal(); i++)
      {
       ulong tk = HistoryDealGetTicket(i);
@@ -96,7 +98,19 @@ void LoadStats()
       g_total += pnl;
       if(t >= g_dayStart) g_day += pnl;
       long e = HistoryDealGetInteger(tk, DEAL_ENTRY);
+      long pid = HistoryDealGetInteger(tk, DEAL_POSITION_ID);
+      int n = ArraySize(ids);
+      if(e == DEAL_ENTRY_IN)
+        { ArrayResize(ids, n + 1, 16); ArrayResize(inCost, n + 1, 16); ids[n] = pid; inCost[n] = comm; continue; }
       if(e != DEAL_ENTRY_OUT && e != DEAL_ENTRY_OUT_BY) continue;
+      for(int k = n - 1; k >= 0; k--)    // cong commission luc vao -> thang/thua tinh SAU PHI
+         if(ids[k] == pid)
+           {
+            pnl += inCost[k];
+            ids[k] = ids[n - 1]; inCost[k] = inCost[n - 1];
+            ArrayResize(ids, n - 1, 16); ArrayResize(inCost, n - 1, 16);
+            break;
+           }
       if(pnl > 0) { g_win++; g_lossRun = 0; }
       else
         {
@@ -138,6 +152,7 @@ int Trail()
         }
       if(dir * (px - open) < InpTrailStartGia) continue;
       double newSl = Price(px - dir * MathMax(InpTrailDistGia, MinStop()));
+      if(dir * (newSl - open) < InpLockGia) continue;      // chua du tra phi thi giu SL cu
       if(dir * (newSl - sl) < MathMax(InpTrailStepGia, _Point)) continue;
       if(!trade.PositionModify(tk, newSl, tp))
          PrintFormat("Doi SL loi %d %s", trade.ResultRetcode(), trade.ResultRetcodeDescription());

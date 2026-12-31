@@ -2565,4 +2565,4 @@ SL 2 ATR dương ở cả hai giai đoạn (PF 1,15 trên 2020-22 và 1,10 trên
 
 ## GoldBot_Straddle_Trail (XAUUSD M1)
 
-`mql5/GoldBot_Straddle_Trail.mq5`: BUY STOP + SELL STOP cách giá 1.0, SL 1.0, trailing sát (bắt đầu 0.25, cách 0.20), lot cố định 0.01. Thông số đo từ video người dùng gửi. Chưa biên dịch, chưa backtest (cần dữ liệu tick).
+`mql5/GoldBot_Straddle_Trail.mq5`: BUY STOP + SELL STOP cách giá 1.0, SL 1.0, trailing sát (bắt đầu 0.25, cách 0.20), lot cố định 0.01. Chỉ dời SL khi khóa được ít nhất `InpLockGia` (0.12) để đủ phí; thắng/thua tính sau commission. Thông số đo từ video người dùng gửi. Chưa biên dịch, chưa backtest (cần dữ liệu tick).
