@@ -51,6 +51,11 @@ int OnInit()
    trade.SetExpertMagicNumber(InpMagic);
    trade.SetDeviationInPoints(InpDeviation);
    trade.SetTypeFillingBySymbol(_Symbol);
+   // hien khung gia nhu trong MT5: duong BUY STOP / SELL STOP / gia vao / SL, kem duong Ask
+   ChartSetInteger(0, CHART_SHOW_TRADE_LEVELS, true);
+   ChartSetInteger(0, CHART_SHOW_ASK_LINE, true);
+   ChartSetInteger(0, CHART_SHIFT, true);       // chua khoang trong ben phai de doc nhan
+   ChartRedraw();
    LoadStats();
    return INIT_SUCCEEDED;
   }
