@@ -2565,6 +2565,8 @@ SL 2 ATR dương ở cả hai giai đoạn (PF 1,15 trên 2020-22 và 1,10 trên
 
 ## GoldBot_Straddle_Trail (XAUUSD M1)
 
-`mql5/GoldBot_Straddle_Trail.mq5`: BUY STOP + SELL STOP cách giá 1.0, SL 1.0, trailing sát (bắt đầu 0.25, cách 0.20), lot cố định 0.01. Chỉ dời SL khi khóa được ít nhất `InpLockGia` (0.12) để đủ phí; thắng/thua tính sau commission. Thông số đo từ video người dùng gửi. Chưa biên dịch, chưa backtest (cần dữ liệu tick).
+`mql5/GoldBot_Straddle_Trail.mq5`: BUY STOP + SELL STOP cách giá 1.0, SL 3.0, trailing bắt đầu khi lãi 1.0 giá, cách 0.30, lot cố định 0.01. Chỉ dời SL khi khóa được ít nhất `InpLockGia` (0.12) để đủ phí; thắng/thua tính sau commission. Thông số đo từ video người dùng gửi. Chưa biên dịch, chưa backtest (cần dữ liệu tick).
 
 Kết quả demo 31/12/2026 (Exness Zero, 177 lệnh): -$53.91 (gộp -$34.44, phí -$19.47). Backtest M5 2020-2025 (`straddle_trail_test.py`, `straddle_wide_check.py`): chỉ 3/288 cấu hình có lãi ở nửa đầu; bản SL/trailing rộng (6/8 ATR) +$1,356 mỗi 0.01 lot, PF 1.11, nhưng toàn bộ lãi đến từ lệnh BUY và năm 2025 lỗ. Không coi là có lợi thế chắc chắn.
+
+SL xa + trailing từ 1 giá (`straddle_intrabar_test.py`, đường giá giả lập trong nến M5, khớp với demo: -0.26 so với -0.30 mỗi lệnh): mọi SL 2-12 giá đều lỗ khoảng $0.26-0.37 mỗi lệnh 0.01 lot, xấp xỉ đúng bằng chi phí. Tỷ lệ thắng tăng nhưng không tạo lợi thế.

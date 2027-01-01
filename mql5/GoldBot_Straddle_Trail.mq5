@@ -1,7 +1,7 @@
 //+------------------------------------------------------------------+
 //| GoldBot_Straddle_Trail.mq5  (XAUUSD M1)                          |
 //| Dat BUY STOP + SELL STOP cach gia 1.0; khop 1 ben thi xoa ben    |
-//| kia; SL 1.0; doi SL bam sat gia (trailing). Lot co dinh, khong   |
+//| kia; SL 3.0; lai 1.0 gia thi doi SL bam gia (trailing). Lot co dinh, khong   |
 //| DCA, khong gap lot. Thong so do tu video, KHONG phai code goc.   |
 //| Ket qua phu thuoc RAT MANH vao spread/truot gia. CHUA bien dich  |
 //| tren MT5 - backtest "Every tick based on real ticks" roi DEMO.   |
@@ -13,13 +13,13 @@
 input group "=== Lenh cho (khoang GIA) ==="
 input double InpLot          = 0.01;
 input double InpDistGia      = 1.00;   // BUY STOP / SELL STOP cach gia hien tai bao nhieu GIA
-input double InpSlGia        = 1.00;   // SL ban dau (GIA)
+input double InpSlGia        = 3.00;   // SL ban dau (GIA)
 input double InpTpGia        = 0.0;    // TP (GIA), 0 = khong TP, chi thoat bang trailing
 input int    InpRefreshSec   = 10;     // sau bao nhieu giay chua khop thi dat lai quanh gia moi
 
 input group "=== Doi SL (trailing, GIA) ==="
-input double InpTrailStartGia = 0.25;  // lai bao nhieu GIA thi bat dau doi SL
-input double InpTrailDistGia  = 0.20;  // SL cach gia hien tai bao nhieu GIA
+input double InpTrailStartGia = 1.00;  // lai bao nhieu GIA thi bat dau doi SL
+input double InpTrailDistGia  = 0.30;  // SL cach gia hien tai bao nhieu GIA
 input double InpTrailStepGia  = 0.02;  // chi doi khi SL tot them it nhat bay nhieu
 input double InpLockGia       = 0.12;  // chi doi SL khi khoa duoc it nhat bay nhieu GIA lai (du tra commission; 0.11 USD/0.01 lot = 0.11 gia; 0 = tat)
 
@@ -240,7 +240,7 @@ void Panel()
    int n = g_win + g_loss;
    Row(0, "GOLDBOT STRADDLE  |  " + g_status, clrGold);
    Row(1, StringFormat("Lenh: %d  thang %d / thua %d  (%.1f%%)", n, g_win, g_loss, n > 0 ? 100.0 * g_win / n : 0.0), clrWhite);
-   Row(2, StringFormat("Hom nay: %.2f USD   |   Tong: %.2f USD", g_day, g_total), g_total >= 0 ? clrLime : clrOrangeRed);
+   Row(2, StringFormat("Hom nay: %.2f USD (gioi han lo: %s)  |  Tong: %.2f USD", g_day, InpMaxDailyLoss > 0 ? DoubleToString(InpMaxDailyLoss, 0) : "TAT", g_total), g_total >= 0 ? clrLime : clrOrangeRed);
    Row(3, StringFormat("Chuoi thua: hien tai %d, dai nhat %d", g_lossRun, g_maxLossRun), clrOrange);
    ChartRedraw();
   }
