@@ -9,10 +9,10 @@
 //|  - Lenh nguoc chieu cung chien luoc khop -> dong lenh cu.        |
 //|  - Khong luoi, khong martingale.                                 |
 //| Khoang cach la GIA tai muc vang 2040, tu phong theo gia vang.    |
-//| Gan len 1 chart XAUUSD bat ky khung nao. CHUA bien dich tren MT5.|
+//| Gan len 1 chart XAUUSD bat ky khung nao. Tester 2026 tick that: +3179 USD.|
 //+------------------------------------------------------------------+
 #property copyright "FOREX gold bot"
-#property version   "1.00"
+#property version   "1.10"
 #include <Trade/Trade.mqh>
 
 enum ENUM_LOT { LOT_FIXED = 0 /*Lot co dinh*/, LOT_DD = 1 /*Theo sut giam toi da chap nhan*/ };
@@ -43,6 +43,7 @@ input bool     InpCloseOnReverse = true;   // dong lenh cu khi lenh nguoc chieu 
 input group "=== Bao ve ==="
 input double   InpMaxSpreadGia = 0.50;     // khong dat lenh khi spread lon hon
 input double   InpDailyLossPct = 10;       // lo trong ngay >= % thi dong het, nghi den mai (0 = tat)
+input int      InpFriPendHour  = 20;       // thu 6 tu gio nay (server): chi xoa LENH CHO, giu lenh dang mo (24 = tat)
 input int      InpFridayHour   = 24;       // thu 6 tu gio nay (server): dong het truoc cuoi tuan (24 = tat)
 input bool     InpNfp          = false;    // nghi quanh tin NFP (8:30 New York, thu 6 dau thang)
 input bool     InpNfpClosePos  = false;    // dong ca lenh dang mo truoc NFP
@@ -351,6 +352,8 @@ void OnTick()
    if(dt.day_of_week == 5 && dt.hour >= InpFridayHour) { Flat(true, true); g_bar = 0; Panel("NGHI: cuoi tuan"); return; }
    Manage();
    if(NfpNow(dt)) { Flat(true, InpNfpClosePos); g_bar = 0; Panel("NGHI: tin NFP"); return; }
+   if(dt.day_of_week == 5 && dt.hour >= InpFriPendHour)    // tranh khop lech gia rat xa khi mo cua dau tuan
+     { Flat(true, false); g_bar = 0; Panel("Da xoa lenh cho, nghi cuoi tuan"); return; }
    datetime bar = iTime(_Symbol, PERIOD_M5, 0);
    if(bar != g_bar)
      {

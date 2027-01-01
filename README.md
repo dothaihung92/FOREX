@@ -2592,3 +2592,5 @@ Mô phỏng 08/2020-08/2025, 0.01 lot mỗi lệnh, chi phí $0.26, giá trong n
 - BUY PF 1.68, SELL PF 0.92 (trượt 3%): gần hết lãi đến từ BUY trong giai đoạn vàng tăng.
 - Đối chứng xáo trộn thứ tự ngày: lỗ cả 3 lần (PF 0.69-0.85), tức mô phỏng không tự tạo ra lãi.
 - 04/01-21/06/2024: bản dựng lại 228 lệnh, PF 1.18-1.30; báo cáo của người bán 265 lệnh, PF 2.66.
+
+Strategy Tester thật (XAUUSD Exness demo, 100% real ticks, 01-12/2026, $3,000, 0.01 lot): +$3,179, PF 1.91, 551 lệnh, sụt giảm vốn tối đa $836. BUY +$2,390, SELL +$790 dù vàng giảm cuối năm. Tháng 1 và 8 đóng góp $2,082; tháng 10-11 lỗ $544. Từ bản 1.10, `InpFriPendHour` xóa lệnh chờ chiều thứ 6 vì lệnh khớp lệch 15-200 giá khi mở cửa đầu tuần; bản 1.10 chưa chạy Tester.
