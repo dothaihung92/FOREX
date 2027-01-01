@@ -2574,3 +2574,10 @@ SL xa + trailing từ 1 giá (`straddle_intrabar_test.py`, đường giá giả 
 ## GoldBot_LuoiHaiChieu (kiểu clip "Gold Hitter")
 
 Lưới hai chiều, mỗi bên một rổ riêng: bước 2.3 giá, lot ×1.3, chốt cả rổ khi vượt giá trung bình 1.0 giá, không SL từng lệnh. `InpMaxLossPct` (10%) cắt hết cả hai bên; đặt 0 để giống clip. Mô phỏng (`two_side_avg_grid_test.py`, đường giá trong nến M5 là giả lập): không cắt lỗ thì vốn $50,000 cháy 19% trong 30 ngày, 67% trong 180 ngày; $446 cháy 98% trong 30 ngày. Có cắt lỗ 10% thì vốn $446-$10,000 vẫn mất dần hết. Chưa biên dịch.
+
+## GoldBot_PhaDinhDay (ý tưởng "Scraper Gold")
+
+Bốn engine A-D đặt BUY STOP dưới đỉnh H1 chưa bị phá và SELL STOP trên đáy. SL/TP/trailing đọc từ video; khoảng đặt lệnh và cách tìm đỉnh/đáy là ước lượng. Không phải code gốc, chưa biên dịch trên MT5.
+Mô phỏng (`swing_breakout_engines_test.py`, `swing_breakout_robust.py`; lot 0.01, chi phí $0.26, mỗi engine 1 lệnh mỗi chiều, đường giá trong nến M5 giả lập nên không thấy được đà ở cấp tick):
+- Trailing sát 0.9 như video: 5 năm khoảng -$2,300, từ 10/2024 khoảng -$330.
+- Chỉ SL/TP (`InpExit=2`): 5 năm khoảng -$500; từ 10/2024 khoảng +$1,300, gần như toàn bộ từ BUY.
