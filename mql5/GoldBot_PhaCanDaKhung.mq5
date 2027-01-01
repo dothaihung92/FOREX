@@ -9,10 +9,10 @@
 //|  - Lenh nguoc chieu cung chien luoc khop -> dong lenh cu.        |
 //|  - Khong luoi, khong martingale.                                 |
 //| Khoang cach la GIA tai muc vang 2040, tu phong theo gia vang.    |
-//| Gan len 1 chart XAUUSD bat ky khung nao. Tester 2026 tick that: +3179 USD.|
+//| Gan len 1 chart XAUUSD bat ky khung nao. CHUA co backtest tick that du.   |
 //+------------------------------------------------------------------+
 #property copyright "FOREX gold bot"
-#property version   "1.10"
+#property version   "1.11"
 #include <Trade/Trade.mqh>
 
 enum ENUM_LOT { LOT_FIXED = 0 /*Lot co dinh*/, LOT_DD = 1 /*Theo sut giam toi da chap nhan*/ };
@@ -91,8 +91,24 @@ int OnInit()
    trade.SetTypeFillingBySymbol(_Symbol);
    ChartSetInteger(0, CHART_SHOW_TRADE_LEVELS, true);
    g_bar = 0;
+   CheckSessions();
    LoadStats();
    return INIT_SUCCEEDED;
+  }
+
+//--- Tester dung lich phien HIEN TAI cua san cho ca qua khu: dip nghi le co the lam mat han 1 ngay trong tuan
+void CheckSessions()
+  {
+   string miss = "";
+   for(int wd = 1; wd <= 5; wd++)
+     {
+      datetime from, to;
+      if(!SymbolInfoSessionTrade(_Symbol, (ENUM_DAY_OF_WEEK)wd, 0, from, to)) miss += (wd == 5 ? " Thu6" : " Thu" + IntegerToString(wd + 1));
+     }
+   if(miss == "") return;
+   string msg = "CANH BAO: san dang dong phien giao dich:" + miss + ". Backtest luc nay se THIEU cac ngay do, ket qua khong dung.";
+   Print(msg);
+   Alert(msg);
   }
 
 void OnDeinit(const int reason) { Comment(""); }
