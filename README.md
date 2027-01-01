@@ -2581,3 +2581,14 @@ Bốn engine A-D đặt BUY STOP dưới đỉnh H1 chưa bị phá và SELL STO
 Mô phỏng (`swing_breakout_engines_test.py`, `swing_breakout_robust.py`; lot 0.01, chi phí $0.26, mỗi engine 1 lệnh mỗi chiều, đường giá trong nến M5 giả lập nên không thấy được đà ở cấp tick):
 - Trailing sát 0.9 như video: 5 năm khoảng -$2,300, từ 10/2024 khoảng -$330.
 - Chỉ SL/TP (`InpExit=2`): 5 năm khoảng -$500; từ 10/2024 khoảng +$1,300, gần như toàn bộ từ BUY.
+
+## GoldBot_PhaCanDaKhung (luật dựng lại từ video "Gold Reaper")
+
+7 chiến lược con phá đỉnh/đáy trên H1, H4, D1, W1. Khung, số nến xác nhận, khoảng vào lệnh, SL/TP đọc từ bảng lệnh Strategy Tester 01/2024 trong video và đối chiếu với giá M5 thật. Ngưỡng hòa vốn và việc đóng lệnh khi có lệnh ngược là suy luận. Không phải code gốc, chưa biên dịch trên MT5.
+
+Mô phỏng 08/2020-08/2025, 0.01 lot mỗi lệnh, chi phí $0.26, giá trong nến M5 giả lập nhưng buộc chạm High/Low thật (`reaper_rules_test.py`, `reaper_5y_test.py`, `reaper_sides_test.py`):
+- Khoảng 2,460 lệnh, PF 1.36-1.44, lãi $2,800-$3,400, sụt giảm khoảng $500.
+- Nhạy với trượt giá: trượt 3% độ dài nến PF 1.29, 6% PF 1.21, 10% PF 1.07.
+- BUY PF 1.68, SELL PF 0.92 (trượt 3%): gần hết lãi đến từ BUY trong giai đoạn vàng tăng.
+- Đối chứng xáo trộn thứ tự ngày: lỗ cả 3 lần (PF 0.69-0.85), tức mô phỏng không tự tạo ra lãi.
+- 04/01-21/06/2024: bản dựng lại 228 lệnh, PF 1.18-1.30; báo cáo của người bán 265 lệnh, PF 2.66.
