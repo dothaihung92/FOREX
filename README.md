@@ -2595,7 +2595,7 @@ Mô phỏng 08/2020-08/2025, 0.01 lot mỗi lệnh, chi phí $0.26, giá trong n
 
 Strategy Tester Exness demo, real ticks, 01-12/2026, $3,000, 0.01 lot: +$3,179, PF 1.91, 551 lệnh. KẾT QUẢ NÀY KHÔNG DÙNG ĐƯỢC LÀM BẰNG CHỨNG: cả năm không có giao dịch nào vào thứ 6, nhiều khả năng do sàn đang đóng phiên thứ 6 (01/01/2027 nghỉ lễ) và Tester áp lịch phiên hiện tại cho cả quá khứ. Các cú khớp lệch 15-200 giá lúc mở cửa đầu tuần cũng có thể do đó. Cần chạy lại khi phiên thứ 6 mở. Bản 1.11 cảnh báo khi thiếu phiên.
 
-## GoldBot_PhaDinhKhoaLai v2.00 (mô phỏng lại cách đánh của MoonDog EA)
+## MoonDog_EA v2.01 (bản tự làm lại theo cách đánh của MoonDog EA, không phải bản gốc; tên cũ: GoldBot_PhaDinhKhoaLai)
 
 Luật đo từ lịch sử lệnh đặt/hủy trong báo cáo: phá đỉnh/đáy H1, 5 module, SL 2 giá, TP 15 (Apex 14), khóa 50% lãi cao nhất từ khi lãi 1 giá, chỉ xét lại lúc mở nến H1, vào lại cùng mức tối đa 5 lần, đặt lệnh từ 23:15 tới 21:43 hôm sau, không đánh thứ 6.
 

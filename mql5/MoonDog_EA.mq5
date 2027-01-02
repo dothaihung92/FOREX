@@ -1,5 +1,5 @@
 //+------------------------------------------------------------------+
-//| GoldBot_PhaDinhKhoaLai.mq5    (XAUUSD, tai khoan HEDGING)        |
+//| MoonDog_EA.mq5 - ban TU LAM LAI (XAUUSD, tai khoan HEDGING)      |
 //| 5 module pha dinh/day H1, SL ngan, khoa 50% lai. Luat suy ra tu  |
 //| bao cao Strategy Tester va file .set cua "MoonDog EA"; code viet |
 //| moi, KHONG phai code goc. Bo loc la ban GAN DUNG do tu bao cao.   |
@@ -10,7 +10,7 @@
 //| CHUA bien dich/kiem thu tren MT5. Chi dung Tester / DEMO.        |
 //+------------------------------------------------------------------+
 #property copyright "FOREX gold bot"
-#property version   "2.00"
+#property version   "2.01"
 #include <Trade/Trade.mqh>
 
 input group "=== Khoi luong ==="
@@ -109,7 +109,7 @@ int OnInit()
 void OnDeinit(const int reason) { Comment(""); }
 
 int ModOf(const long magic) { long i = magic - InpMagic; return i >= 0 && i < 5 ? (int)i : -1; }
-string Tag(const int i, const double lv) { return "KL" + IntegerToString(i) + " " + DoubleToString(lv, 2); }
+string Tag(const int i, const double lv) { return "Moon " + M[i].name + " " + DoubleToString(lv, 2); }
 
 void LoadStats()
   {
@@ -360,7 +360,7 @@ void Panel(const string state)
    static uint last = 0;
    if(!InpPanel || GetTickCount() - last < 500) return;
    last = GetTickCount();
-   string t = "PHA DINH - KHOA LAI  |  " + state + "\n";
+   string t = "MOONDOG EA (ban tu lam lai)  |  " + state + "\n";
    double sum = 0;
    int all = 0;
    for(int i = 0; i < 5; i++)
