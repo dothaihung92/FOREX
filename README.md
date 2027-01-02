@@ -2594,3 +2594,11 @@ Mô phỏng 08/2020-08/2025, 0.01 lot mỗi lệnh, chi phí $0.26, giá trong n
 - 04/01-21/06/2024: bản dựng lại 228 lệnh, PF 1.18-1.30; báo cáo của người bán 265 lệnh, PF 2.66.
 
 Strategy Tester Exness demo, real ticks, 01-12/2026, $3,000, 0.01 lot: +$3,179, PF 1.91, 551 lệnh. KẾT QUẢ NÀY KHÔNG DÙNG ĐƯỢC LÀM BẰNG CHỨNG: cả năm không có giao dịch nào vào thứ 6, nhiều khả năng do sàn đang đóng phiên thứ 6 (01/01/2027 nghỉ lễ) và Tester áp lịch phiên hiện tại cho cả quá khứ. Các cú khớp lệch 15-200 giá lúc mở cửa đầu tuần cũng có thể do đó. Cần chạy lại khi phiên thứ 6 mở. Bản 1.11 cảnh báo khi thiếu phiên.
+
+## GoldBot_PhaDinhKhoaLai (luật suy ra từ báo cáo MoonDog EA)
+
+Phá đỉnh/đáy H1 với 19/20/23/24 (và 5) nến xác nhận, SL 2 giá, TP 15, khóa 50% lãi cao nhất từ khi lãi 1 giá. Số nến, khoảng vào lệnh và cách khóa lãi đo từ 1,295 lệnh trong báo cáo; bộ lọc riêng của bản gốc không suy ra được. Chưa biên dịch trên MT5.
+
+Báo cáo gốc ($1,000 thành $44.8 triệu) không dùng làm bằng chứng: chất lượng dữ liệu 60%, "Every tick" (tick giả lập), khớp lý tưởng, không có lệnh nào thứ 6, lot tăng tới 200; lệnh 2017-2020 đều nằm gọn trong phút 00:00.
+
+Mô phỏng M5 5 năm (`moon_rules_test.py`), 0.01 lot, 4 module, trái 30 nến, chi phí $0.16: 1,757 lệnh, PF 1.49, +$583, sụt giảm $86. Với 5 module: chi phí $0.36 hòa vốn, $0.50 lỗ $312; thứ tự giá bi quan trong nến lỗ $98, lạc quan lãi $1,626. Cần tick thật để kết luận.
