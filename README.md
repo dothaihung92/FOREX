@@ -2595,10 +2595,12 @@ Mô phỏng 08/2020-08/2025, 0.01 lot mỗi lệnh, chi phí $0.26, giá trong n
 
 Strategy Tester Exness demo, real ticks, 01-12/2026, $3,000, 0.01 lot: +$3,179, PF 1.91, 551 lệnh. KẾT QUẢ NÀY KHÔNG DÙNG ĐƯỢC LÀM BẰNG CHỨNG: cả năm không có giao dịch nào vào thứ 6, nhiều khả năng do sàn đang đóng phiên thứ 6 (01/01/2027 nghỉ lễ) và Tester áp lịch phiên hiện tại cho cả quá khứ. Các cú khớp lệch 15-200 giá lúc mở cửa đầu tuần cũng có thể do đó. Cần chạy lại khi phiên thứ 6 mở. Bản 1.11 cảnh báo khi thiếu phiên.
 
-## GoldBot_PhaDinhKhoaLai (luật suy ra từ báo cáo MoonDog EA)
+## GoldBot_PhaDinhKhoaLai v2.00 (mô phỏng lại cách đánh của MoonDog EA)
 
-Phá đỉnh/đáy H1 với 19/20/23/24 (và 5) nến xác nhận, SL 2 giá, TP 15, khóa 50% lãi cao nhất từ khi lãi 1 giá. Số nến, khoảng vào lệnh và cách khóa lãi đo từ 1,295 lệnh trong báo cáo; bộ lọc riêng của bản gốc không suy ra được. Chưa biên dịch trên MT5.
+Luật đo từ lịch sử lệnh đặt/hủy trong báo cáo: phá đỉnh/đáy H1, 5 module, SL 2 giá, TP 15 (Apex 14), khóa 50% lãi cao nhất từ khi lãi 1 giá, chỉ xét lại lúc mở nến H1, vào lại cùng mức tối đa 5 lần, đặt lệnh từ 23:15 tới 21:43 hôm sau, không đánh thứ 6.
 
-Báo cáo gốc ($1,000 thành $44.8 triệu) không dùng làm bằng chứng: chất lượng dữ liệu 60%, "Every tick" (tick giả lập), khớp lý tưởng, không có lệnh nào thứ 6, lot tăng tới 200; lệnh 2017-2020 đều nằm gọn trong phút 00:00.
+Bộ lọc của bản gốc không biết chính xác, nên dùng hồi quy logistic gần đúng (`InpFilter`): biến động, đà 12 giờ, độ lệch MA144, độ thẳng xu hướng D1, thứ và giờ. Khớp trên 2021-2023, chấm trên 2024-2025/08: 235/342 lệnh MoonDog có lệnh tương ứng của bot, 191/289 lệnh của bot có lệnh MoonDog tương ứng. Hệ số trong EA khớp lại trên toàn bộ 2021-2025.
 
-Mô phỏng M5 5 năm (`moon_rules_test.py`), 0.01 lot, 4 module, trái 30 nến, chi phí $0.16: 1,757 lệnh, PF 1.49, +$583, sụt giảm $86. Với 5 module: chi phí $0.36 hòa vốn, $0.50 lỗ $312; thứ tự giá bi quan trong nến lỗ $98, lạc quan lãi $1,626. Cần tick thật để kết luận.
+Mô phỏng M5 02/2021-08/2025, 0.01 lot, không tính thứ 6: 597 lệnh, chi phí $0.16: +$320, sụt giảm khoảng $50; $0.36: +$200; $0.60: +$57. Riêng 2024-2025/08: +$182 / +$125 / +$55. Đường giá trong nến M5 là giả lập; chưa biên dịch trên MT5.
+
+Báo cáo gốc ($1,000 thành $44.8 triệu) không dùng làm bằng chứng lợi nhuận: chất lượng dữ liệu 60%, tick giả lập, khớp lý tưởng, lot tăng tới 200.

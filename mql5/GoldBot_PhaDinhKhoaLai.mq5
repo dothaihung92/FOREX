@@ -2,7 +2,7 @@
 //| GoldBot_PhaDinhKhoaLai.mq5    (XAUUSD, tai khoan HEDGING)        |
 //| 5 module pha dinh/day H1, SL ngan, khoa 50% lai. Luat suy ra tu  |
 //| bao cao Strategy Tester va file .set cua "MoonDog EA"; code viet |
-//| moi, KHONG phai code goc. Ban goc con bo loc khong suy ra duoc.  |
+//| moi, KHONG phai code goc. Bo loc la ban GAN DUNG do tu bao cao.   |
 //|  - Dinh H1 co k nen xac nhan ben phai -> BUY STOP ngay duoi dinh |
 //|    Day -> SELL STOP ngay tren day. SL 2 gia, TP 15 gia.          |
 //|  - Lai cao nhat >= 1 gia: SL khoa 50% muc lai cao nhat.          |
@@ -10,7 +10,7 @@
 //| CHUA bien dich/kiem thu tren MT5. Chi dung Tester / DEMO.        |
 //+------------------------------------------------------------------+
 #property copyright "FOREX gold bot"
-#property version   "1.01"
+#property version   "2.00"
 #include <Trade/Trade.mqh>
 
 input group "=== Khoi luong ==="
@@ -23,8 +23,9 @@ input bool   InpNova         = true;    // 19 nen
 input bool   InpPulse        = true;    // 20 nen
 input bool   InpZenith       = true;    // 23 nen
 input bool   InpApex         = true;    // 24 nen
-input bool   InpEclipse      = false;   // 5 nen: nhieu lenh nhung mo phong gan nhu khong co lai
-input int    InpLeftBars     = 30;      // so nen H1 ben trai (30 = loc ky; 1 = giong MoonDog nhat)
+input bool   InpEclipse      = true;    // 5 nen
+input double InpFilter       = 0.50;    // bo loc giong MoonDog (0 = tat; 0.35 nhieu lenh hon; 0.60 it hon)
+input int    InpMaxReentry   = 5;       // toi da so lan vao cung mot muc gia
 input bool   InpBuy          = true;
 input bool   InpSell         = true;
 
@@ -38,9 +39,11 @@ input group "=== Bao ve ==="
 input double InpMaxSpreadGia = 0.25;
 input double InpMaxSlipGia   = 1.50;    // khop xau hon gia dat qua muc nay thi dong ngay (0 = tat)
 input double InpDailyLossPct = 5;       // lo trong ngay >= % thi nghi den mai (0 = tat)
-input int    InpStartMin     = 70;      // phut trong ngay, gio server (70 = 01:10)
-input int    InpEndMin       = 1303;    // 1303 = 21:43: xoa lenh cho
-input int    InpFriHour      = 18;      // thu 6 tu gio nay xoa lenh cho
+input int    InpStartMin     = 1395;    // 1395 = 23:15 gio server: dat lenh cho lai, giu qua dem
+input int    InpEndMin       = 1303;    // 1303 = 21:43: xoa lenh cho, nghi toi InpStartMin
+input bool   InpFriday       = false;   // giao dich thu 6 (bao cao mau KHONG co lenh thu 6)
+input int    InpFriHour      = 18;      // neu co: thu 6 tu gio nay xoa lenh cho
+input int    InpServerGmt    = 0;       // gio server tru gio GMT (Exness = 0)
 input bool   InpNews         = true;    // nghi quanh tin USD manh (lich MT5; KHONG chay trong Tester)
 input int    InpNewsBefore   = 60;
 input int    InpNewsAfter    = 30;
@@ -49,32 +52,48 @@ input group "=== Khac ==="
 input long   InpMagic        = 20270130; // dung 5 so lien tiep
 input bool   InpPanel        = true;
 
-struct Mod { bool on; string name; int k; double ob, os, tp; };
+struct Mod { bool on; string name; int k, left, ageB, ageS; double ob, os, tp; };
 Mod      M[5];
 CTrade   trade;
 datetime g_bar = 0, g_newsChk = 0;
 int      g_day = -1;
 double   g_dayEq = 0, g_net[5], g_slip = 0;
 int      g_n[5], g_w[5], g_slipN = 0;
-bool     g_halt = false, g_news = false;
+bool     g_halt = false, g_news = false, g_todo[10];
 ulong    g_tk[];      // lai cao nhat cua tung lenh
 double   g_pk[];
 
-void SetM(const int i, const bool on, const string name, const int k, const double ob, const double os, const double tp)
-  { M[i].on = on; M[i].name = name; M[i].k = k; M[i].ob = ob * 1e-4; M[i].os = os * 1e-4; M[i].tp = tp; }
+void SetM(const int i, const bool on, const string name, const int k, const int left, const int ageB, const int ageS, const double ob, const double os, const double tp)
+  { M[i].on = on; M[i].name = name; M[i].k = k; M[i].left = left; M[i].ageB = ageB; M[i].ageS = ageS; M[i].ob = ob * 1e-4; M[i].os = os * 1e-4; M[i].tp = tp; }
+
+//--- bo loc: hoi quy logistic, khop voi luc MoonDog co/khong co lenh cho (2021-2025). Dong = module*2 + phia
+//    he so: chan, ln ATR10 H1, da 12 nen/ATR14, lech MA144 H1, do thang D1 20 nen, ln ATR14 D1, thu 2, thu 3, 14-20h, 23-1h, 2-4h
+const double CO[10][11] =
+  {
+   {-14.486,  -0.120,  -0.497,   0.622,  -2.484,   3.123,  -1.486,  -0.599,   2.050,   0.743,   0.747},  // Nova BUY
+   {-21.986,   0.478,  -0.616,   0.494,  -5.035,   4.102,  -1.454,  -1.015,   2.329,   1.137,   0.804},  // Nova SELL
+   {-15.475,  -0.076,  -0.521,   0.651,  -2.787,   3.295,  -1.555,  -0.641,   2.107,   0.793,   0.781},  // Pulse BUY
+   {-28.985,   1.083,  -0.648,   0.444,  -5.517,   5.260,  -1.684,  -1.263,   2.162,   0.816,   0.769},  // Pulse SELL
+   {-10.846,   0.322,  -0.522,   0.448,  -3.362,   2.467,  -1.926,  -1.041,   1.666,  -0.402,  -0.091},  // Zenith BUY
+   {-28.708,   0.817,  -0.682,   0.403,  -5.611,   5.419,  -1.677,  -1.205,   2.202,   0.680,   0.531},  // Zenith SELL
+   { -9.555,   0.479,  -0.532,   1.057,  -4.542,   2.059,  -1.549,  -0.680,   1.746,  -0.135,   0.082},  // Apex BUY
+   {-23.549,   1.358,  -0.697,   1.027,  -6.827,   3.916,  -1.769,  -1.184,   2.186,   0.860,   0.646},  // Apex SELL
+   {-30.675,   2.097,  -0.930,   1.246,  -5.407,   4.678,  -2.544,  -0.881,   2.293,   1.319,   1.483},  // Eclipse BUY
+   {-37.315,   2.053,  -0.658,   0.826,  -5.903,   5.723,  -1.649,  -0.766,   1.947,   0.786,   0.653}   // Eclipse SELL
+  };
 
 int OnInit()
   {
    if(AccountInfoInteger(ACCOUNT_MARGIN_MODE) != ACCOUNT_MARGIN_MODE_RETAIL_HEDGING)
      { Alert("Bot can tai khoan HEDGING"); return INIT_FAILED; }
-   if(InpLot <= 0 || InpSl <= 0 || InpTp <= 0 || InpLockStart <= 0 || InpLockPct <= 0 || InpLockPct >= 100 || InpLeftBars < 1)
-     { Alert("SAI INPUTS: InpLot, InpSl, InpTp, InpLockStart > 0; InpLockPct trong 1-99; InpLeftBars >= 1"); return INIT_PARAMETERS_INCORRECT; }
+   if(InpLot <= 0 || InpSl <= 0 || InpTp <= 0 || InpLockStart <= 0 || InpLockPct <= 0 || InpLockPct >= 100 || InpFilter < 0 || InpFilter >= 1 || InpMaxReentry < 1)
+     { Alert("SAI INPUTS: InpLot, InpSl, InpTp, InpLockStart > 0; InpLockPct trong 1-99; InpFilter 0-0.99; InpMaxReentry >= 1"); return INIT_PARAMETERS_INCORRECT; }
    // khoang vao lenh: phan van cua gia (1e-4), do tu bao cao
-   SetM(0, InpNova,    "Nova",    19, 3.64, 5.04, InpTp);
-   SetM(1, InpPulse,   "Pulse",   20, 4.00, 6.84, InpTp);
-   SetM(2, InpZenith,  "Zenith",  23, 1.39, 6.37, InpTp);
-   SetM(3, InpApex,    "Apex",    24, 3.85, 6.78, MathMax(InpTp - 1.0, 0.5));   // ban goc: TP 14
-   SetM(4, InpEclipse, "Eclipse",  5, 6.87, 8.33, InpTp);
+   SetM(0, InpNova,    "Nova",    19, 25, 240, 150, 3.64, 5.04, InpTp);
+   SetM(1, InpPulse,   "Pulse",   20, 25, 240, 210, 4.00, 6.84, InpTp);
+   SetM(2, InpZenith,  "Zenith",  23, 25, 170, 210, 1.39, 6.37, InpTp);
+   SetM(3, InpApex,    "Apex",    24, 26, 150, 150, 3.85, 6.78, MathMax(InpTp - 1.0, 0.5));   // ban goc: TP 14
+   SetM(4, InpEclipse, "Eclipse",  5, 7, 180, 215, 6.87, 8.33, InpTp);
    trade.SetDeviationInPoints(50);
    trade.SetTypeFillingBySymbol(_Symbol);
    ChartSetInteger(0, CHART_SHOW_TRADE_LEVELS, true);
@@ -152,17 +171,17 @@ double FindLevel(const int i, const int side)
   {
    double p[];
    ArraySetAsSeries(p, true);
-   int need = 600 + InpLeftBars;
+   int need = 300;
    int got = side == 0 ? CopyHigh(_Symbol, PERIOD_H1, 0, need, p) : CopyLow(_Symbol, PERIOD_H1, 0, need, p);
    if(got < need) return -1;
    double sg = side == 0 ? 1.0 : -1.0, mx = sg * p[0];
-   for(int j = 1; j < 600; j++)
+   for(int j = 1; j <= (side == 0 ? M[i].ageB : M[i].ageS); j++)
      {
       double v = sg * p[j];
       if(j > M[i].k && v > mx)
         {
          bool ok = true;
-         for(int m = 1; m <= InpLeftBars && ok; m++) if(sg * p[j + m] > v) ok = false;
+         for(int m = 1; m <= M[i].left && ok; m++) if(sg * p[j + m] > v) ok = false;
          if(ok) return p[j];
         }
       mx = MathMax(mx, v);
@@ -170,17 +189,52 @@ double FindLevel(const int i, const int side)
    return 0;
   }
 
-bool LevelUsed(const int i, const int side, const string tag)
+//--- da vao muc nay bao nhieu lan
+int LevelUsed(const int i, const int side, const string tag)
   {
-   if(!HistorySelect(TimeCurrent() - 60 * 86400, TimeCurrent() + 60)) return true;
+   if(!HistorySelect(TimeCurrent() - 60 * 86400, TimeCurrent() + 60)) return 999;
    ENUM_DEAL_TYPE want = side == 0 ? DEAL_TYPE_BUY : DEAL_TYPE_SELL;
+   int n = 0;
    for(int h = HistoryDealsTotal() - 1; h >= 0; h--)
      {
       ulong tk = HistoryDealGetTicket(h);
       if(HistoryDealGetInteger(tk, DEAL_MAGIC) != InpMagic + i || HistoryDealGetInteger(tk, DEAL_ENTRY) != DEAL_ENTRY_IN) continue;
-      if(HistoryDealGetInteger(tk, DEAL_TYPE) == want && HistoryDealGetString(tk, DEAL_COMMENT) == tag) return true;
+      if(HistoryDealGetInteger(tk, DEAL_TYPE) == want && HistoryDealGetString(tk, DEAL_COMMENT) == tag) n++;
      }
-   return false;
+   return n;
+  }
+
+//--- ATR trung binh cong n nen da dong
+double Atr(const ENUM_TIMEFRAMES tf, const int n)
+  {
+   double h[], l[], c[];
+   ArraySetAsSeries(h, true); ArraySetAsSeries(l, true); ArraySetAsSeries(c, true);
+   if(CopyHigh(_Symbol, tf, 1, n + 1, h) < n + 1 || CopyLow(_Symbol, tf, 1, n + 1, l) < n + 1 || CopyClose(_Symbol, tf, 1, n + 1, c) < n + 1) return 0;
+   double s = 0;
+   for(int j = 0; j < n; j++) s += MathMax(h[j], c[j + 1]) - MathMin(l[j], c[j + 1]);
+   return s / n;
+  }
+
+//--- xac suat MoonDog co lenh cho luc nay; -1 = chua du du lieu
+double Score(const int i, const int side, const int hour, const int dow)
+  {
+   double c[], d[];
+   ArraySetAsSeries(c, true); ArraySetAsSeries(d, true);
+   if(CopyClose(_Symbol, PERIOD_H1, 1, 144, c) < 144 || CopyClose(_Symbol, PERIOD_D1, 1, 21, d) < 21) return -1;
+   double a10 = Atr(PERIOD_H1, 10), a14 = Atr(PERIOD_H1, 14), ad = Atr(PERIOD_D1, 14), ma = 0, path = 0, sg = side == 0 ? 1.0 : -1.0;
+   if(a10 <= 0 || a14 <= 0 || ad <= 0) return -1;
+   for(int j = 0; j < 144; j++) ma += c[j] / 144.0;
+   for(int j = 0; j < 20; j++) path += MathAbs(d[j] - d[j + 1]);
+   if(path <= 0) return -1;
+   int r = i * 2 + side;
+   double z = CO[r][0] + CO[r][1] * MathLog(a10 / c[0] * 1e4) + CO[r][2] * sg * (c[0] - c[12]) / a14 + CO[r][3] * sg * (c[0] / ma - 1.0) * 100.0
+            + CO[r][4] * MathAbs(d[0] - d[20]) / path + CO[r][5] * MathLog(ad / d[0] * 1e4);
+   if(dow == 1) z += CO[r][6];
+   if(dow == 2) z += CO[r][7];
+   if(hour >= 14 && hour < 21) z += CO[r][8];
+   if(hour == 23 || hour < 2) z += CO[r][9];
+   if(hour >= 2 && hour < 5) z += CO[r][10];
+   return 1.0 / (1.0 + MathExp(-z));
   }
 
 bool MyOrder(const ulong tk, int &i, int &side)
@@ -216,10 +270,19 @@ double Lots()
    return NormalizeDouble(MathMin(v, SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MAX)), 2);
   }
 
-void Sync(const int i, const int side)
+//--- tra ve false neu can thu lai trong gio nay (spread rong, thieu du lieu)
+bool Sync(const int i, const int side)
   {
    double lv = FindLevel(i, side);
-   if(lv < 0) return;
+   if(lv < 0) return false;
+   if(lv > 0 && InpFilter > 0)
+     {
+      MqlDateTime g;
+      TimeToStruct(TimeCurrent() - InpServerGmt * 3600, g);
+      double pr = Score(i, side, g.hour, g.day_of_week);
+      if(pr < 0) return false;
+      if(pr <= InpFilter) lv = 0;
+     }
    string tag = Tag(i, lv);
    int zi, zs;
    bool have = false;
@@ -230,21 +293,22 @@ void Sync(const int i, const int side)
       if(!have && lv > 0 && OrderGetString(ORDER_COMMENT) == tag) have = true;
       else trade.OrderDelete(tk);
      }
-   if(have || lv == 0) return;
-   for(int z = PositionsTotal() - 1; z >= 0; z--) { ulong tk = PositionGetTicket(z); if(MyPos(tk, zi, zs) && zi == i && zs == side) return; }
+   if(have || lv == 0) return true;
+   for(int z = PositionsTotal() - 1; z >= 0; z--) { ulong tk = PositionGetTicket(z); if(MyPos(tk, zi, zs) && zi == i && zs == side) return true; }
    double ask = SymbolInfoDouble(_Symbol, SYMBOL_ASK), bid = SymbolInfoDouble(_Symbol, SYMBOL_BID), sg = side == 0 ? 1.0 : -1.0;
-   if(ask - bid > InpMaxSpreadGia) return;
+   if(ask - bid > InpMaxSpreadGia) return false;
    double minD = MathMax(SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL) * _Point, _Point);
    double entry = NormalizeDouble(lv * (1.0 - sg * (side == 0 ? M[i].ob : M[i].os)), _Digits);
-   if(side == 0 ? entry - ask < minD : bid - entry < minD) return;
-   if(LevelUsed(i, side, tag)) return;
+   if(side == 0 ? entry - ask < minD : bid - entry < minD) return true;
+   if(LevelUsed(i, side, tag) >= InpMaxReentry) return true;
    double lot = Lots(), mg = 0;
-   if(!OrderCalcMargin(side == 0 ? ORDER_TYPE_BUY : ORDER_TYPE_SELL, _Symbol, lot, entry, mg) || mg > AccountInfoDouble(ACCOUNT_MARGIN_FREE)) return;
+   if(!OrderCalcMargin(side == 0 ? ORDER_TYPE_BUY : ORDER_TYPE_SELL, _Symbol, lot, entry, mg) || mg > AccountInfoDouble(ACCOUNT_MARGIN_FREE)) return true;
    double sl = NormalizeDouble(entry - sg * InpSl, _Digits), tp = NormalizeDouble(entry + sg * M[i].tp, _Digits);
    trade.SetExpertMagicNumber(InpMagic + i);
    bool ok = side == 0 ? trade.BuyStop(lot, entry, _Symbol, sl, tp, ORDER_TIME_GTC, 0, tag)
                        : trade.SellStop(lot, entry, _Symbol, sl, tp, ORDER_TIME_GTC, 0, tag);
    if(!ok) PrintFormat("Dat lenh %s loi %d %s", tag, trade.ResultRetcode(), trade.ResultRetcodeDescription());
+   return true;
   }
 
 //--- khoa InpLockPct % lai cao nhat
@@ -327,16 +391,20 @@ void OnTick()
    if(g_halt) { Flat(true, true); Panel("NGHI: gioi han lo ngay"); return; }
    Lock();
    int now = dt.hour * 60 + dt.min;
-   bool off = now < InpStartMin || now >= InpEndMin || (dt.day_of_week == 5 && dt.hour >= InpFriHour);
+   bool rest = InpStartMin > InpEndMin ? (now >= InpEndMin && now < InpStartMin) : (now < InpStartMin || now >= InpEndMin);
+   bool off = rest || dt.day_of_week == 0 || dt.day_of_week == 6 || (dt.day_of_week == 5 && (!InpFriday || dt.hour >= InpFriHour));
    bool news = NewsNow();
    if(off || news) { Flat(true, false); g_bar = 0; Panel(news ? "NGHI: tin USD manh" : "NGHI: ngoai gio"); return; }
-   datetime bar = iTime(_Symbol, PERIOD_M5, 0);
-   if(bar != g_bar)
+   // giong ban mau: chi xet lai luc mo nen H1 (va luc het gio nghi)
+   datetime bar = iTime(_Symbol, PERIOD_H1, 0);
+   static datetime retry = 0;
+   if(bar != g_bar) { g_bar = bar; retry = 0; ArrayInitialize(g_todo, true); }
+   if(TimeCurrent() >= retry)
      {
-      g_bar = bar;
+      retry = TimeCurrent() + 5;
       for(int i = 0; i < 5; i++)
          for(int side = 0; side < 2; side++)
-            if(M[i].on && (side == 0 ? InpBuy : InpSell)) Sync(i, side);
+            if(g_todo[i * 2 + side] && M[i].on && (side == 0 ? InpBuy : InpSell)) g_todo[i * 2 + side] = !Sync(i, side);
      }
    Panel("DANG CHAY");
   }
