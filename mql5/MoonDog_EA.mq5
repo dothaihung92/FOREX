@@ -10,7 +10,7 @@
 //| CHUA bien dich/kiem thu tren MT5. Chi dung Tester / DEMO.        |
 //+------------------------------------------------------------------+
 #property copyright "FOREX gold bot"
-#property version   "2.02"
+#property version   "2.03"
 #include <Trade/Trade.mqh>
 
 input group "=== Khoi luong ==="
@@ -361,7 +361,7 @@ bool NewsNow()
       if(!CalendarEventById(val[i].event_id, ev) || ev.importance != CALENDAR_IMPORTANCE_HIGH) continue;
       string nm = ev.name;
       StringToLower(nm);
-      bool fomc = StringFind(nm, "fomc") >= 0 || StringFind(nm, "fed interest rate") >= 0;
+      bool fomc = (StringFind(nm, "fomc") >= 0 && StringFind(nm, "minutes") < 0) || StringFind(nm, "fed interest rate") >= 0;
       bool data = StringFind(nm, "nonfarm payrolls") >= 0 || StringFind(nm, "cpi") >= 0;
       if(!fomc && !data) continue;
       long left = (long)(val[i].time - now);

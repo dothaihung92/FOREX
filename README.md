@@ -2595,7 +2595,7 @@ Mô phỏng 08/2020-08/2025, 0.01 lot mỗi lệnh, chi phí $0.26, giá trong n
 
 Strategy Tester Exness demo, real ticks, 01-12/2026, $3,000, 0.01 lot: +$3,179, PF 1.91, 551 lệnh. KẾT QUẢ NÀY KHÔNG DÙNG ĐƯỢC LÀM BẰNG CHỨNG: cả năm không có giao dịch nào vào thứ 6, nhiều khả năng do sàn đang đóng phiên thứ 6 (01/01/2027 nghỉ lễ) và Tester áp lịch phiên hiện tại cho cả quá khứ. Các cú khớp lệch 15-200 giá lúc mở cửa đầu tuần cũng có thể do đó. Cần chạy lại khi phiên thứ 6 mở. Bản 1.11 cảnh báo khi thiếu phiên.
 
-## MoonDog_EA v2.02 (bản tự làm lại theo cách đánh của MoonDog EA, không phải bản gốc; tên cũ: GoldBot_PhaDinhKhoaLai)
+## MoonDog_EA v2.03 (bản tự làm lại theo cách đánh của MoonDog EA, không phải bản gốc; tên cũ: GoldBot_PhaDinhKhoaLai)
 
 Luật đo từ lịch sử lệnh đặt/hủy trong báo cáo: phá đỉnh/đáy H1, 5 module, SL 2 giá, TP 15 (Apex 14), khóa 50% lãi cao nhất từ khi lãi 1 giá, chỉ xét lại lúc mở nến H1, vào lại cùng mức tối đa 5 lần, đặt lệnh từ 23:15 tới 21:43 hôm sau. Theo sách hướng dẫn V4.40 của bản gốc: thứ 2 bắt đầu từ 05:00, thứ 6 dừng lúc 18:00, nghỉ quanh NFP/CPI (-30/+60 phút) và FOMC (-60/+150 phút), có thêm mức khóa lãi riêng từng module (`InpLockPerModule`, mặc định tắt).
 
@@ -2606,3 +2606,11 @@ Có thêm thứ 6 tới 18:00 và bỏ sáng thứ 2: 736 lệnh, +$383 / +$236 
 Mô phỏng M5 02/2021-08/2025, 0.01 lot, không tính thứ 6: 597 lệnh, chi phí $0.16: +$320, sụt giảm khoảng $50; $0.36: +$200; $0.60: +$57. Riêng 2024-2025/08: +$182 / +$125 / +$55. Đường giá trong nến M5 là giả lập; chưa biên dịch trên MT5.
 
 Báo cáo gốc ($1,000 thành $44.8 triệu) không dùng làm bằng chứng lợi nhuận: chất lượng dữ liệu 60%, tick giả lập, khớp lý tưởng, lot tăng tới 200.
+
+## Quantum_Titan (bản tự làm lại theo cách đánh của "Quantum Titan MT5", không phải bản gốc)
+
+Luật suy ra từ báo cáo tick thật 2026: Core A phá đỉnh/đáy ngày hôm trước (SL 4 giá, SL bám sau 0.73 giá), Core B phá đỉnh/đáy H1 lớn (SL 15 giá, TP 0.33%, khóa hòa vốn khi lãi 0.15%). Nghỉ ngày FOMC, NFP, lễ Mỹ và 16/12-19/01.
+
+Chạy chính mã EA trên tick Exness Zero Spread bằng bộ giả lập nhỏ (không phải MT5): trùng 153/163 lệnh của báo cáo (A 103/111, B 50/52), không có lệnh nào thừa ở Core A, 2 lệnh thừa ở Core B. Chưa biên dịch trên MT5.
+
+`scripts/experiments/titan_rules_ticks.py`, tick thật 2021-2026, 0.01 lot mỗi Core, đã trừ phí $0.055 mỗi lệnh, trễ 100 ms + SL trượt thêm 0.1 giá: Core A 869 lệnh, PF 1.38, +$241; Core B 397 lệnh, PF 2.06, +$870, lãi cả 6 năm; cả hai sụt giảm $72. Trễ 200 ms + trượt 0.2: A +$87 (PF 1.12), B +$824. Luật chỉ dò trên 2026; 2021-2025 là dữ liệu chưa dùng để dò, nhưng tác giả gốc có thể đã tối ưu trên giai đoạn đó.
