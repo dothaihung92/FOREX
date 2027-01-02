@@ -10,7 +10,7 @@
 //| CHUA bien dich/kiem thu tren MT5. Chi dung Tester / DEMO.        |
 //+------------------------------------------------------------------+
 #property copyright "FOREX gold bot"
-#property version   "2.01"
+#property version   "2.02"
 #include <Trade/Trade.mqh>
 
 input group "=== Khoi luong ==="
@@ -34,6 +34,7 @@ input double InpSl           = 2.0;
 input double InpTp           = 15.0;
 input double InpLockStart    = 1.0;     // lai cao nhat dat muc nay thi bat dau khoa
 input double InpLockPct      = 50;      // khoa bao nhieu % lai cao nhat
+input bool   InpLockPerModule = false;  // true = muc khoa rieng tung module (SET 2 cua ban goc), bo qua 2 dong tren
 
 input group "=== Bao ve ==="
 input double InpMaxSpreadGia = 0.25;
@@ -41,12 +42,15 @@ input double InpMaxSlipGia   = 1.50;    // khop xau hon gia dat qua muc nay thi 
 input double InpDailyLossPct = 5;       // lo trong ngay >= % thi nghi den mai (0 = tat)
 input int    InpStartMin     = 1395;    // 1395 = 23:15 gio server: dat lenh cho lai, giu qua dem
 input int    InpEndMin       = 1303;    // 1303 = 21:43: xoa lenh cho, nghi toi InpStartMin
-input bool   InpFriday       = false;   // giao dich thu 6 (bao cao mau KHONG co lenh thu 6)
+input int    InpMonHour      = 5;       // thu 2 bat dau tu gio nay (ban goc: 05:00)
+input bool   InpFriday       = true;    // giao dich thu 6 toi InpFriHour (sach huong dan ban goc: toi 18:00 UTC)
 input int    InpFriHour      = 18;      // neu co: thu 6 tu gio nay xoa lenh cho
 input int    InpServerGmt    = 0;       // gio server tru gio GMT (Exness = 0)
-input bool   InpNews         = true;    // nghi quanh tin USD manh (lich MT5; KHONG chay trong Tester)
-input int    InpNewsBefore   = 60;
-input int    InpNewsAfter    = 30;
+input bool   InpNews         = true;    // nghi quanh NFP, CPI, FOMC (lich MT5; KHONG chay trong Tester)
+input int    InpNewsBefore   = 30;      // NFP, CPI: nghi truoc (phut)
+input int    InpNewsAfter    = 60;      // NFP, CPI: nghi sau (phut)
+input int    InpFomcBefore   = 60;      // FOMC: nghi truoc (phut)
+input int    InpFomcAfter    = 150;     // FOMC: nghi sau (phut)
 
 input group "=== Khac ==="
 input long   InpMagic        = 20270130; // dung 5 so lien tiep
@@ -65,6 +69,9 @@ double   g_pk[];
 
 void SetM(const int i, const bool on, const string name, const int k, const int left, const int ageB, const int ageS, const double ob, const double os, const double tp)
   { M[i].on = on; M[i].name = name; M[i].k = k; M[i].left = left; M[i].ageB = ageB; M[i].ageS = ageS; M[i].ob = ob * 1e-4; M[i].os = os * 1e-4; M[i].tp = tp; }
+
+//--- muc khoa lai rieng (sach huong dan V4.40): lai bat dau khoa (gia), % khoa. Nova, Pulse, Zenith, Apex, Eclipse
+const double LOCK2[5][2] = { {1.25, 40}, {0.75, 50}, {0.50, 30}, {0.75, 50}, {1.00, 50} };
 
 //--- bo loc: hoi quy logistic, khop voi luc MoonDog co/khong co lenh cho (2021-2025). Dong = module*2 + phia
 //    he so: chan, ln ATR10 H1, da 12 nen/ATR14, lech MA144 H1, do thang D1 20 nen, ln ATR14 D1, thu 2, thu 3, 14-20h, 23-1h, 2-4h
@@ -329,8 +336,8 @@ void Lock()
       for(int a = ArraySize(g_tk) - 1; a >= 0; a--) if(g_tk[a] == tk) { q = a; break; }
       if(q < 0) { q = ArraySize(g_tk); ArrayResize(g_tk, q + 1); ArrayResize(g_pk, q + 1); g_tk[q] = tk; g_pk[q] = 0; }
       g_pk[q] = MathMax(g_pk[q], gain);
-      if(g_pk[q] < InpLockStart) continue;
-      double ns = NormalizeDouble(op + sg * g_pk[q] * InpLockPct / 100.0, _Digits);
+      if(g_pk[q] < (InpLockPerModule ? LOCK2[i][0] : InpLockStart)) continue;
+      double ns = NormalizeDouble(op + sg * g_pk[q] * (InpLockPerModule ? LOCK2[i][1] : InpLockPct) / 100.0, _Digits);
       if(sg * (px - ns) <= 0) { trade.PositionClose(tk); continue; }   // gia da qua muc khoa ma SL chua kip doi
       if(sl > 0 && sg * (ns - sl) < 0.02) continue;
       if(sg * (px - ns) <= minD) continue;
@@ -346,11 +353,19 @@ bool NewsNow()
    g_news = false;
    MqlCalendarValue val[];
    datetime now = TimeTradeServer();
-   int n = CalendarValueHistory(val, now - InpNewsAfter * 60, now + InpNewsBefore * 60, NULL, "USD");
+   int wb = MathMax(InpNewsBefore, InpFomcBefore), wa = MathMax(InpNewsAfter, InpFomcAfter);
+   int n = CalendarValueHistory(val, now - wa * 60, now + wb * 60, NULL, "USD");
    for(int i = 0; i < n; i++)
      {
       MqlCalendarEvent ev;
-      if(CalendarEventById(val[i].event_id, ev) && ev.importance == CALENDAR_IMPORTANCE_HIGH) g_news = true;
+      if(!CalendarEventById(val[i].event_id, ev) || ev.importance != CALENDAR_IMPORTANCE_HIGH) continue;
+      string nm = ev.name;
+      StringToLower(nm);
+      bool fomc = StringFind(nm, "fomc") >= 0 || StringFind(nm, "fed interest rate") >= 0;
+      bool data = StringFind(nm, "nonfarm payrolls") >= 0 || StringFind(nm, "cpi") >= 0;
+      if(!fomc && !data) continue;
+      long left = (long)(val[i].time - now);
+      if(left <= (fomc ? InpFomcBefore : InpNewsBefore) * 60 && -left <= (fomc ? InpFomcAfter : InpNewsAfter) * 60) g_news = true;
      }
    return g_news;
   }
@@ -392,9 +407,9 @@ void OnTick()
    Lock();
    int now = dt.hour * 60 + dt.min;
    bool rest = InpStartMin > InpEndMin ? (now >= InpEndMin && now < InpStartMin) : (now < InpStartMin || now >= InpEndMin);
-   bool off = rest || dt.day_of_week == 0 || dt.day_of_week == 6 || (dt.day_of_week == 5 && (!InpFriday || dt.hour >= InpFriHour));
+   bool off = rest || dt.day_of_week == 0 || dt.day_of_week == 6 || (dt.day_of_week == 1 && dt.hour < InpMonHour) || (dt.day_of_week == 5 && (!InpFriday || dt.hour >= InpFriHour));
    bool news = NewsNow();
-   if(off || news) { Flat(true, false); g_bar = 0; Panel(news ? "NGHI: tin USD manh" : "NGHI: ngoai gio"); return; }
+   if(off || news) { Flat(true, false); g_bar = 0; Panel(news ? "NGHI: tin NFP/CPI/FOMC" : "NGHI: ngoai gio"); return; }
    // giong ban mau: chi xet lai luc mo nen H1 (va luc het gio nghi)
    datetime bar = iTime(_Symbol, PERIOD_H1, 0);
    static datetime retry = 0;

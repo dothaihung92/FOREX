@@ -2595,11 +2595,13 @@ Mô phỏng 08/2020-08/2025, 0.01 lot mỗi lệnh, chi phí $0.26, giá trong n
 
 Strategy Tester Exness demo, real ticks, 01-12/2026, $3,000, 0.01 lot: +$3,179, PF 1.91, 551 lệnh. KẾT QUẢ NÀY KHÔNG DÙNG ĐƯỢC LÀM BẰNG CHỨNG: cả năm không có giao dịch nào vào thứ 6, nhiều khả năng do sàn đang đóng phiên thứ 6 (01/01/2027 nghỉ lễ) và Tester áp lịch phiên hiện tại cho cả quá khứ. Các cú khớp lệch 15-200 giá lúc mở cửa đầu tuần cũng có thể do đó. Cần chạy lại khi phiên thứ 6 mở. Bản 1.11 cảnh báo khi thiếu phiên.
 
-## MoonDog_EA v2.01 (bản tự làm lại theo cách đánh của MoonDog EA, không phải bản gốc; tên cũ: GoldBot_PhaDinhKhoaLai)
+## MoonDog_EA v2.02 (bản tự làm lại theo cách đánh của MoonDog EA, không phải bản gốc; tên cũ: GoldBot_PhaDinhKhoaLai)
 
-Luật đo từ lịch sử lệnh đặt/hủy trong báo cáo: phá đỉnh/đáy H1, 5 module, SL 2 giá, TP 15 (Apex 14), khóa 50% lãi cao nhất từ khi lãi 1 giá, chỉ xét lại lúc mở nến H1, vào lại cùng mức tối đa 5 lần, đặt lệnh từ 23:15 tới 21:43 hôm sau, không đánh thứ 6.
+Luật đo từ lịch sử lệnh đặt/hủy trong báo cáo: phá đỉnh/đáy H1, 5 module, SL 2 giá, TP 15 (Apex 14), khóa 50% lãi cao nhất từ khi lãi 1 giá, chỉ xét lại lúc mở nến H1, vào lại cùng mức tối đa 5 lần, đặt lệnh từ 23:15 tới 21:43 hôm sau. Theo sách hướng dẫn V4.40 của bản gốc: thứ 2 bắt đầu từ 05:00, thứ 6 dừng lúc 18:00, nghỉ quanh NFP/CPI (-30/+60 phút) và FOMC (-60/+150 phút), có thêm mức khóa lãi riêng từng module (`InpLockPerModule`, mặc định tắt).
 
-Bộ lọc của bản gốc không biết chính xác, nên dùng hồi quy logistic gần đúng (`InpFilter`): biến động, đà 12 giờ, độ lệch MA144, độ thẳng xu hướng D1, thứ và giờ. Khớp trên 2021-2023, chấm trên 2024-2025/08: 235/342 lệnh MoonDog có lệnh tương ứng của bot, 191/289 lệnh của bot có lệnh MoonDog tương ứng. Hệ số trong EA khớp lại trên toàn bộ 2021-2025.
+Bộ lọc của bản gốc là hai mô hình ONNX nằm trong file kín, nên dùng hồi quy logistic gần đúng (`InpFilter`): biến động, đà 12 giờ, độ lệch MA144, độ thẳng xu hướng D1, thứ và giờ. Khớp trên 2021-2023, chấm trên 2024-2025/08: 235/342 lệnh MoonDog có lệnh tương ứng của bot, 191/289 lệnh của bot có lệnh MoonDog tương ứng. Hệ số trong EA khớp lại trên toàn bộ 2021-2025.
+
+Có thêm thứ 6 tới 18:00 và bỏ sáng thứ 2: 736 lệnh, +$383 / +$236 / +$59 với chi phí $0.16 / $0.36 / $0.60 (hệ số khớp trên cùng giai đoạn; không có dữ liệu thứ 6 để khớp).
 
 Mô phỏng M5 02/2021-08/2025, 0.01 lot, không tính thứ 6: 597 lệnh, chi phí $0.16: +$320, sụt giảm khoảng $50; $0.36: +$200; $0.60: +$57. Riêng 2024-2025/08: +$182 / +$125 / +$55. Đường giá trong nến M5 là giả lập; chưa biên dịch trên MT5.
 
