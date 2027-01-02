@@ -10,7 +10,7 @@
 //| CHUA bien dich/kiem thu tren MT5. Chi dung Tester / DEMO.        |
 //+------------------------------------------------------------------+
 #property copyright "FOREX gold bot"
-#property version   "1.00"
+#property version   "1.01"
 #include <Trade/Trade.mqh>
 
 input group "=== Khoi luong ==="
@@ -24,7 +24,7 @@ input bool   InpPulse        = true;    // 20 nen
 input bool   InpZenith       = true;    // 23 nen
 input bool   InpApex         = true;    // 24 nen
 input bool   InpEclipse      = false;   // 5 nen: nhieu lenh nhung mo phong gan nhu khong co lai
-input int    InpLeftBars     = 30;      // dinh/day phai cao/thap nhat trong bao nhieu nen H1 ben trai
+input int    InpLeftBars     = 30;      // so nen H1 ben trai (30 = loc ky; 1 = giong MoonDog nhat)
 input bool   InpBuy          = true;
 input bool   InpSell         = true;
 
@@ -73,7 +73,7 @@ int OnInit()
    SetM(0, InpNova,    "Nova",    19, 3.64, 5.04, InpTp);
    SetM(1, InpPulse,   "Pulse",   20, 4.00, 6.84, InpTp);
    SetM(2, InpZenith,  "Zenith",  23, 1.39, 6.37, InpTp);
-   SetM(3, InpApex,    "Apex",    24, 3.85, 6.78, InpTp);
+   SetM(3, InpApex,    "Apex",    24, 3.85, 6.78, MathMax(InpTp - 1.0, 0.5));   // ban goc: TP 14
    SetM(4, InpEclipse, "Eclipse",  5, 6.87, 8.33, InpTp);
    trade.SetDeviationInPoints(50);
    trade.SetTypeFillingBySymbol(_Symbol);
